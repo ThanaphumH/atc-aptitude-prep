@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // ATC player key: a random id kept in this browser and sent with every save,
+  // so the sheet owner can see which saves came from the same browser.
+  window.atcPlayerKey = function () {
+    var KEY = 'atc_player_key';
+    try {
+      var k = window.localStorage.getItem(KEY);
+      if (!k || !/^[a-f0-9]{32}$/.test(k)) {
+        var a = new Uint8Array(16);
+        window.crypto.getRandomValues(a);
+        k = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        window.localStorage.setItem(KEY, k);
+      }
+      return k;
+    } catch (e) { return ''; }
+  };
+</script>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coded Reasoning — Airservices / SureSelect Aptitude Trainer</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at top, #1b314d 0%, #0f1c2e 65%, #09121e 100%);
+      min-height: 100vh;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    /* Aircraft SVG container & smooth orientation transform */
+    .aircraft-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      position: relative;
+    }
+
+    .aircraft-svg-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s ease;
+    }
+
+    /* Answer option row styling */
+    .option-row {
+      transition: all 0.15s ease;
+      border: 2px solid #e2e8f0;
+      background-color: #ffffff;
+    }
+    .option-row:hover:not(:disabled) {
+      border-color: #3b82f6;
+      background-color: #f8fafc;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.12);
+    }
+    .option-row:active:not(:disabled) {
+      transform: translateY(0);
+    }
+    .option-row.correct-choice {
+      border-color: #16a34a !important;
+      background-color: #f0fdf4 !important;
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.2);
+    }
+    .option-row.wrong-choice {
+      border-color: #dc2626 !important;
+      background-color: #fef2f2 !important;
+      box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2);
+    }
+
+    /* Order symbol crisp styling */
+    .order-symbol {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1;
+      user-select: none;
+    }
+
+    /* Smooth progress bar */
+    #timer-bar-fill {
+      transition: width 0.25s linear, background-color 0.3s ease;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 28, 46, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.65);
+    }
+
+    /* True side-by-side 2-column layout: Left Coded Rules Legend + Right Test Panel */
+    .game-split-layout {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .legend-sidebar {
+      position: sticky;
+      top: 16px;
+    }
+
+    /* Only stack vertically on very narrow mobile screens (< 620px) */
+    @media (max-width: 619px) {
+      .game-split-layout {
+        grid-template-columns: 1fr;
+      }
+      .legend-sidebar {
+        position: static;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-blue-500 selection:text-white">
+
+  <!-- ===================================================================== -->
+  <!-- MAIN APPLICATION CONTAINER                                            -->
+  <!-- ===================================================================== -->
+  <div id="app" class="min-h-screen flex flex-col">
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 1: START / SETUP DASHBOARD                                   -->
+    <!-- =================================================================== -->
+    <section id="screen-setup" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+      <div class="w-full max-w-3xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200/80">
+        <!-- Top Aviation Banner -->
+        <div class="bg-[#0f1c2e] text-white px-6 py-7 sm:px-9 sm:py-8 relative overflow-hidden">
+          <div class="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30 mb-3">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                </svg>
+                ATC Aptitude Suite
+              </span>
+              <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Coded Reasoning Trainer</h1>
+              <p class="text-slate-300 text-sm sm:text-base mt-1.5 max-w-xl">
+                Practice applying coded aviation rules to aircraft queues — modeled after the Airservices Australia / SureSelect assessment.
+              </p>
+            </div>
+            <!-- Decorative Mini Aircraft Preview -->
+            <div class="hidden sm:flex items-center gap-2 bg-slate-800/70 px-4 py-3 rounded-2xl border border-slate-700/80">
+              <div id="hero-preview-1" class="w-11 h-11 flex items-center justify-center"></div>
+              <div id="hero-preview-2" class="w-11 h-11 flex items-center justify-center"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Setup Controls Body -->
+        <div class="p-6 sm:p-9 space-y-7">
+          <!-- Mode Selection -->
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">1. Select Test Mode</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <button type="button" id="btn-mode-practice" onclick="selectMode('practice')"
+                class="mode-card text-left p-4 rounded-2xl border-2 border-blue-600 bg-blue-50/70 transition-all focus:outline-none">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-bold text-slate-900 text-base">Practice Mode</span>
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-600 text-white">Guided</span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Choose a specific level or progressive mode, with immediate feedback, step-by-step walkthroughs, and optional timer.
+                </p>
+              </button>
+
+              <button type="button" id="btn-mode-exam" onclick="selectMode('exam')"
+                class="mode-card text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-slate-300 transition-all focus:outline-none">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-bold text-slate-900 text-base">Exam Mode</span>
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700">50 Qs · 20m</span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Full 50-question simulation (Q1–15 Lv1, Q16–30 Lv2, Q31–50 Lv3), 20:00 timer, instant advance, and level analytics.
+                </p>
+              </button>
+            </div>
+          </div>
+
+          <!-- Exam Progression Summary (Visible in Exam Mode) -->
+          <div id="exam-progression-panel" class="hidden rounded-2xl bg-blue-50/60 border border-blue-200 p-4">
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-2.5">Official 3-Level Exam Progression (50 Questions)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div class="bg-white rounded-xl p-3 border border-blue-100">
+                <div class="font-extrabold text-slate-900">Level 1 · Q1–15</div>
+                <div class="text-slate-600 mt-0.5">4 aircraft (2 Plane, 2 Heli) · 0–2 orders/aircraft</div>
+              </div>
+              <div class="bg-white rounded-xl p-3 border border-blue-100">
+                <div class="font-extrabold text-slate-900">Level 2 · Q16–30</div>
+                <div class="text-slate-600 mt-0.5">4–5 aircraft (2–3 each) · 1–2 orders/aircraft</div>
+              </div>
+              <div class="bg-white rounded-xl p-3 border border-blue-100">
+                <div class="font-extrabold text-slate-900">Level 3 · Q31–50</div>
+                <div class="text-slate-600 mt-0.5">5 aircraft (2–3 each) · 2–3 orders/aircraft</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Level Selection (Visible in Practice Mode) -->
+          <div id="practice-level-section">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">2. Select Practice Level</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <button type="button" id="btn-lvl-1" onclick="selectPracticeLevel('1')"
+                class="diff-card text-left p-3.5 rounded-2xl border-2 border-blue-600 bg-blue-50/70 transition-all">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-slate-900 text-sm">Level 1</span>
+                  <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">Q1–15</span>
+                </div>
+                <div class="text-xs text-slate-600 mt-1">4 aircraft (2P/2H) · 0–2 orders each</div>
+              </button>
+
+              <button type="button" id="btn-lvl-2" onclick="selectPracticeLevel('2')"
+                class="diff-card text-left p-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-slate-300 transition-all">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-slate-900 text-sm">Level 2</span>
+                  <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">Q16–30</span>
+                </div>
+                <div class="text-xs text-slate-500 mt-1">4–5 aircraft (2–3P/2–3H) · 1–2 orders each</div>
+              </button>
+
+              <button type="button" id="btn-lvl-3" onclick="selectPracticeLevel('3')"
+                class="diff-card text-left p-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-slate-300 transition-all">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-slate-900 text-sm">Level 3</span>
+                  <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">Q31–50</span>
+                </div>
+                <div class="text-xs text-slate-500 mt-1">5 aircraft (2–3P/2–3H) · 2–3 orders each</div>
+              </button>
+
+              <button type="button" id="btn-lvl-progressive" onclick="selectPracticeLevel('progressive')"
+                class="diff-card text-left p-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-slate-300 transition-all">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-slate-900 text-sm">All Levels</span>
+                  <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">Auto</span>
+                </div>
+                <div class="text-xs text-slate-500 mt-1">Progresses Level 1 → 2 → 3</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Practice-Only Options -->
+          <div id="practice-options-panel" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+            <div>
+              <label for="practice-count" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Questions per Session</label>
+              <select id="practice-count" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                <option value="9">9 Questions (Quick Drill)</option>
+                <option value="15" selected>15 Questions (Standard Practice)</option>
+                <option value="30">30 Questions (Extended)</option>
+                <option value="50">50 Questions (Full Set)</option>
+              </select>
+            </div>
+            <div>
+              <label for="practice-timer" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Per-Question Timer</label>
+              <select id="practice-timer" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                <option value="0" selected>Untimed (Relaxed)</option>
+                <option value="24">24 Seconds (Exam Target Pace)</option>
+                <option value="30">30 Seconds (Standard Timed)</option>
+                <option value="40">40 Seconds (Moderate)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Quick Rules Reference Summary -->
+          <div class="rounded-2xl bg-slate-50 border border-slate-200/90 p-4">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Execution Order Reminder</div>
+            <ul class="text-xs sm:text-sm text-slate-600 space-y-1 list-disc list-inside">
+              <li>Process aircraft strictly from <strong>left to right</strong> based on their starting positions.</li>
+              <li>Read each aircraft's vertical symbol stack from <strong>top to bottom</strong>.</li>
+              <li><strong>✕ (Cancel Previous)</strong> cancels only the single symbol directly above it in that stack.</li>
+            </ul>
+          </div>
+
+          <!-- Start Button -->
+          <div class="pt-1 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="text-xs text-slate-500">
+              Shortcuts: <kbd class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono text-slate-700">A–D</kbd> or
+              <kbd class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono text-slate-700">1–4</kbd> to answer,
+              <kbd class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono text-slate-700">Enter</kbd> for next.
+            </div>
+            <button type="button" onclick="startSession()"
+              class="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-base shadow-lg shadow-blue-600/25 transition-all flex items-center justify-center gap-2">
+              <span>Start Session</span>
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 2: ACTIVE GAMEPLAY                                           -->
+    <!-- =================================================================== -->
+    <section id="screen-game" class="hidden flex-1 flex flex-col max-w-7xl w-full mx-auto px-3 sm:px-5 py-3 sm:py-4">
+
+      <!-- Top Header Bar -->
+      <header class="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4 flex-wrap bg-[#0f172a] border border-slate-700/80 rounded-2xl px-3.5 py-2.5 shadow-lg">
+        <!-- Question Counter & Prominent Level Pill -->
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/90 border border-slate-700 text-white text-xs sm:text-sm font-bold shadow-sm">
+          <span id="hud-q-counter">Question 1 / 15</span>
+          <span id="hud-level-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Level 1</span>
+          <span id="hud-mode-badge" class="hidden md:inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/25 text-blue-300">Practice</span>
+        </div>
+
+        <!-- Live Timer -->
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-800/90 border border-slate-700 text-white text-sm font-mono font-bold shadow-sm">
+          <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span id="hud-timer">00:00</span>
+        </div>
+
+        <!-- Exit Button -->
+        <button type="button" onclick="openExitModal()"
+          class="px-4 py-1.5 rounded-full bg-slate-800/90 hover:bg-slate-700 border border-slate-600/80 text-white text-sm font-semibold transition-colors shadow-sm">
+          Exit
+        </button>
+      </header>
+
+      <!-- Side-by-Side 2-Column Workspace: Left Coded Rules Legend + Right Test Panel -->
+      <div class="game-split-layout">
+
+        <!-- LEFT COLUMN: Sticky Compact Coded Rules Legend Table -->
+        <aside class="legend-sidebar bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+          <div class="bg-[#0f172a] text-white px-3.5 py-2.5 flex items-center justify-between">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider">Coded Rules Legend</h2>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/25 text-blue-200">8 Rules</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-1.5 px-2.5 text-center w-12">Sym</th>
+                  <th class="py-1.5 pr-3 pl-1">Rule Description</th>
+                </tr>
+              </thead>
+              <tbody id="legend-table-body" class="divide-y divide-slate-100 text-xs text-slate-700">
+                <!-- Populated dynamically with all 8 rules -->
+              </tbody>
+            </table>
+          </div>
+
+          <div class="bg-slate-50 border-t border-slate-200 px-3 py-2 text-[11px] leading-snug text-slate-600">
+            <strong class="text-slate-800">Execution:</strong> Left → Right (by start position), Top → Bottom per aircraft.
+          </div>
+        </aside>
+
+        <!-- RIGHT COLUMN: Main White Test Panel -->
+        <main class="bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 sm:p-5 flex flex-col gap-4 min-w-0">
+
+          <!-- TOP AREA: Starting Aircraft Queue & Vertical Order Stacks -->
+          <div class="flex flex-col items-center justify-center min-h-[175px] sm:min-h-[195px] rounded-xl bg-slate-50/70 border border-slate-200/80 p-3 sm:p-4">
+            <div class="w-full flex items-center justify-between mb-2.5 px-1">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Front of Queue (Left)</span>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Back (Right)</span>
+            </div>
+
+            <!-- Aircraft & Vertical Symbol Stacks Container -->
+            <div id="question-queue" class="w-full flex items-start justify-center gap-2 sm:gap-5 flex-nowrap overflow-x-auto py-1">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- MIDDLE: Horizontal Aviation-Blue Progress / Countdown Bar -->
+          <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+            <div id="timer-bar-fill" class="h-full bg-blue-500 rounded-full" style="width: 100%;"></div>
+          </div>
+
+          <!-- BOTTOM: 4 Clickable Answer Rows (A, B, C, D) -->
+          <div id="options-container" class="flex flex-col gap-2.5">
+            <!-- Populated dynamically -->
+          </div>
+
+          <!-- PRACTICE MODE FEEDBACK & STEP-BY-STEP WALKTHROUGH -->
+          <div id="practice-feedback" class="hidden rounded-2xl border p-4 sm:p-5 transition-all">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+              <div class="flex items-center gap-2.5">
+                <span id="feedback-icon" class="w-7 h-7 rounded-full flex items-center justify-center text-white font-bold text-sm"></span>
+                <h3 id="feedback-title" class="font-extrabold text-base sm:text-lg"></h3>
+              </div>
+              <button type="button" id="btn-next-question" onclick="nextQuestion()"
+                class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-600/20 transition-all inline-flex items-center justify-center gap-1.5">
+                <span>Next Question</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                </svg>
+              </button>
+            </div>
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Step-by-Step Rule Walkthrough</div>
+            <ol id="feedback-steps" class="space-y-1.5 text-sm text-slate-700 list-decimal list-inside"></ol>
+          </div>
+
+        </main>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 3: RESULTS & END-OF-SESSION ANALYTICS                        -->
+    <!-- =================================================================== -->
+    <section id="screen-results" class="hidden flex-1 max-w-5xl w-full mx-auto px-4 py-6 sm:py-8">
+      <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+        <!-- Results Header -->
+        <div class="bg-[#0f1c2e] text-white px-6 py-7 sm:px-9 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <span id="res-mode-label" class="inline-block text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30 mb-2">
+              Session Complete
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold">Performance Summary</h2>
+          </div>
+          <div class="flex flex-wrap gap-2.5">
+            <button type="button" onclick="startSession()"
+              class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-lg shadow-blue-600/25 transition-all">
+              Play Again
+            </button>
+            <button type="button" onclick="returnToSetup()"
+              class="px-5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm border border-slate-600 transition-all">
+              Main Menu
+            </button>
+          </div>
+        </div>
+
+        <!-- Results Body -->
+        <div class="p-6 sm:p-9">
+          <!-- Metrics Grid -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Score</div>
+              <div id="stat-score" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">0 / 0</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Accuracy</div>
+              <div id="stat-accuracy" class="text-2xl sm:text-3xl font-extrabold text-blue-600 mt-1">0%</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Time</div>
+              <div id="stat-total-time" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">00:00</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Avg / Question</div>
+              <div id="stat-avg-time" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">0.0s</div>
+            </div>
+          </div>
+
+          <!-- Level-by-Level Accuracy Breakdown -->
+          <div class="mb-8">
+            <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-500 mb-3">Level-by-Level Accuracy Breakdown</h3>
+            <div id="level-breakdown-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- Missed Questions Review -->
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-lg font-extrabold text-slate-900">Missed Questions Review</h3>
+              <span id="missed-count-badge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-600">0 missed</span>
+            </div>
+            <div id="missed-list" class="space-y-5">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- CUSTOM EXIT CONFIRMATION MODAL (No browser confirm/alert)             -->
+  <!-- ===================================================================== -->
+  <div id="exit-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
+      <h3 class="text-lg font-extrabold text-slate-900">Exit Current Session?</h3>
+      <p class="text-sm text-slate-600 mt-1.5">
+        You can finish now to view your results for the questions answered so far, or discard and return to the main menu.
+      </p>
+      <div class="mt-6 flex flex-col sm:flex-row justify-end gap-2.5">
+        <button type="button" onclick="closeExitModal()"
+          class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm transition-colors">
+          Resume
+        </button>
+        <button type="button" onclick="finishSessionEarly()"
+          class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors">
+          View Results
+        </button>
+        <button type="button" onclick="discardAndReturn()"
+          class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition-colors">
+          Discard
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION JAVASCRIPT ENGINE                                         -->
+  <!-- ===================================================================== -->
+  <script>
+    /* =====================================================================
+     * 1. CONSTANTS, ALL 8 RULES & 4-COLOR AIRCRAFT DEFINITIONS
+     * ===================================================================== */
+
+    // All 8 coded rules with crisp SVG icons and clear descriptions
+    const RULES = {
+      UP: {
+        code: 'UP',
+        label: 'Take off',
+        symbolChar: '▲',
+        desc: 'Take off: the aircraft tilts nose-up, in the direction it already faces.',
+        svg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="currentColor"><polygon points="12,3 22,20 2,20"/></svg>`
+      },
+      DOWN: {
+        code: 'DOWN',
+        label: 'Land',
+        symbolChar: '▼',
+        desc: 'Land: the aircraft tilts nose-down, in the direction it already faces.',
+        svg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="currentColor"><polygon points="2,4 22,4 12,21"/></svg>`
+      },
+      LEFT: {
+        code: 'LEFT',
+        label: 'Turn Left',
+        symbolChar: '◀',
+        desc: 'Turn to face the left edge of the screen.',
+        svg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="currentColor"><polygon points="20,2 20,22 3,12"/></svg>`
+      },
+      RIGHT: {
+        code: 'RIGHT',
+        label: 'Turn Right',
+        symbolChar: '▶',
+        desc: 'Turn to face the right edge of the screen.',
+        svg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="currentColor"><polygon points="4,2 4,22 21,12"/></svg>`
+      },
+      FRONT: {
+        code: 'FRONT',
+        label: 'Move to Front',
+        symbolChar: '○',
+        desc: 'Move to the front of the queue, keeping heading and tilt.',
+        svg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.8"><circle cx="12" cy="12" r="8.2"/></svg>`
+      },
+      MOVE_LEFT: {
+        code: 'MOVE_LEFT',
+        label: 'Move Left',
+        symbolChar: '←',
+        desc: 'Move 1 position to the left in the queue, keeping heading and tilt.',
+        svg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="20" y1="12" x2="4" y2="12"/><polyline points="10,6 4,12 10,18"/></svg>`
+      },
+      MOVE_RIGHT: {
+        code: 'MOVE_RIGHT',
+        label: 'Move Right',
+        symbolChar: '→',
+        desc: 'Move 1 position to the right in the queue, keeping heading and tilt.',
+        svg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="12" x2="20" y2="12"/><polyline points="14,6 20,12 14,18"/></svg>`
+      },
+      CANCEL: {
+        code: 'CANCEL',
+        label: 'Cancel Previous',
+        symbolChar: '✕',
+        desc: 'Cancel the immediately preceding order in this aircraft’s stack.',
+        svg: `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>`
+      }
+    };
+
+    const ALL_RULE_KEYS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'FRONT', 'MOVE_LEFT', 'MOVE_RIGHT', 'CANCEL'];
+
+    // Exact 4 distinct aircraft colors shared by both Airplanes and Helicopters
+    const AIRCRAFT_COLORS = [
+      { name: 'Yellow', hex: '#eab308', badgeBg: '#fef9c3', badgeText: '#a16207' },
+      { name: 'Blue',   hex: '#2563eb', badgeBg: '#dbeafe', badgeText: '#1d4ed8' },
+      { name: 'Green',  hex: '#16a34a', badgeBg: '#dcfce7', badgeText: '#15803d' },
+      { name: 'Orange', hex: '#ea580c', badgeBg: '#ffedd5', badgeText: '#c2410c' }
+    ];
+
+    // Strict 3-Level Structure (Orders are PER AIRCRAFT)
+    const LEVEL_CONFIG = {
+      1: {
+        level: 1,
+        label: 'Level 1',
+        rangeText: 'Q1–15',
+        badgeClasses: 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30',
+        mixOptions: [
+          { planes: 2, helis: 2 }
+        ],
+        minOrdersPerAircraft: 0,
+        maxOrdersPerAircraft: 2
+      },
+      2: {
+        level: 2,
+        label: 'Level 2',
+        rangeText: 'Q16–30',
+        badgeClasses: 'bg-amber-500/20 text-amber-300 border border-amber-400/30',
+        mixOptions: [
+          { planes: 2, helis: 2 },
+          { planes: 3, helis: 2 },
+          { planes: 2, helis: 3 }
+        ],
+        minOrdersPerAircraft: 1,
+        maxOrdersPerAircraft: 2
+      },
+      3: {
+        level: 3,
+        label: 'Level 3',
+        rangeText: 'Q31–50',
+        badgeClasses: 'bg-rose-500/20 text-rose-300 border border-rose-400/30',
+        mixOptions: [
+          { planes: 3, helis: 2 },
+          { planes: 2, helis: 3 }
+        ],
+        minOrdersPerAircraft: 2,
+        maxOrdersPerAircraft: 3
+      }
+    };
+
+    /* =====================================================================
+     * 2. AIRCRAFT SVG GENERATOR & EXACT ORIENTATION MATH
+     * =====================================================================
+     * Base SVGs are drawn facing RIGHT (nose on right, tail on left) and LEVEL (0deg).
+     * CSS transforms apply right-to-left:
+     *   - Facing RIGHT + Level:     scaleX(1)  rotate(0deg)
+     *   - Facing RIGHT + Nose-Up:   scaleX(1)  rotate(-25deg)
+     *   - Facing RIGHT + Nose-Down: scaleX(1)  rotate(25deg)
+     *   - Facing LEFT  + Level:     scaleX(-1) rotate(0deg)
+     *   - Facing LEFT  + Nose-Up:   scaleX(-1) rotate(-25deg)  (tilts nose up, then mirrors to face left!)
+     *   - Facing LEFT  + Nose-Down: scaleX(-1) rotate(25deg)   (tilts nose down, then mirrors to face left!)
+     */
+    function getAircraftTransform(facing, tilt) {
+      const sx = facing === 'left' ? -1 : 1;
+      let deg = 0;
+      if (tilt === 'up') deg = -25;
+      else if (tilt === 'down') deg = 25;
+      return `scaleX(${sx}) rotate(${deg}deg)`;
+    }
+
+    function formatAircraftState(ac, posIndex) {
+      const tiltLabel = ac.tilt === 'level' ? 'level' : `nose-${ac.tilt}`;
+      return `Pos ${posIndex + 1}, facing ${ac.facing}, ${tiltLabel}`;
+    }
+
+    function renderAircraftSVG(aircraft, sizeClass = 'w-14 h-14 sm:w-16 sm:h-16') {
+      const transform = getAircraftTransform(aircraft.facing, aircraft.tilt);
+      const color = aircraft.color.hex;
+      let innerPaths = '';
+
+      if (aircraft.type === 'plane') {
+        // Side-profile Airplane silhouette facing RIGHT (nose at x=92, tail fin at x=12..26)
+        innerPaths = `
+          <!-- Tail fin -->
+          <path d="M14 48 L22 25 L32 25 L28 48 Z" fill="${color}" />
+          <!-- Fuselage with distinct rounded nose on the right -->
+          <path d="M12 49 C12 44 18 43 32 43 L74 43 C86 43 94 47 94 52 C94 56 85 58 72 58 L22 57 C14 56 12 53 12 49 Z" fill="${color}" />
+          <!-- Cockpit window highlight for instant nose clarity -->
+          <path d="M74 45.5 L84 47.5 C85 48.5 84 50 82 50 L74 50 Z" fill="#ffffff" fill-opacity="0.65" />
+          <!-- Swept Wing -->
+          <path d="M44 53 L62 53 L48 67 L38 67 Z" fill="${color}" />
+        `;
+      } else {
+        // Side-profile Helicopter silhouette facing RIGHT (rounded cabin nose at x=86, tail boom & rotor on left)
+        innerPaths = `
+          <!-- Top Main Rotor -->
+          <rect x="26" y="21" width="54" height="4.5" rx="2.2" fill="${color}" />
+          <rect x="50" y="24" width="5" height="9" fill="${color}" />
+          <!-- Tail Boom & Vertical Tail Fin (Left) -->
+          <path d="M12 37 L18 37 L22 47 L46 47 L46 53 L17 52 L11 42 Z" fill="${color}" />
+          <!-- Main Cabin Body with rounded nose on the right -->
+          <path d="M42 40 C42 33 50 31 61 31 C75 31 87 38 88 50 C88 57 80 61 65 61 L48 61 C42 61 40 55 42 40 Z" fill="${color}" />
+          <!-- Windshield cutout on the right nose for crystal-clear facing -->
+          <path d="M64 35 C74 35 81 40 82 48 L64 48 Z" fill="#ffffff" fill-opacity="0.65" />
+          <!-- Landing Skids -->
+          <path d="M48 61 L46 69 M72 61 L74 69 M39 69 L83 69 C86 69 88 67 89 65" stroke="${color}" stroke-width="4.2" stroke-linecap="round" fill="none" />
+        `;
+      }
+
+      return `
+        <div class="aircraft-svg-wrap ${sizeClass}" style="transform: ${transform};" aria-label="${aircraft.color.name} ${aircraft.type} facing ${aircraft.facing}, tilt ${aircraft.tilt}">
+          <svg viewBox="0 0 100 90" class="w-full h-full overflow-visible drop-shadow-sm">
+            ${innerPaths}
+          </svg>
+        </div>
+      `;
+    }
+
+    function aircraftBadgeHTML(aircraft) {
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-md font-bold text-xs" style="background:${aircraft.color.badgeBg}; color:${aircraft.color.badgeText};">${aircraft.color.name} ${aircraft.type === 'plane' ? 'Plane' : 'Helicopter'}</span>`;
+    }
+
+    /* =====================================================================
+     * 3. EXACT RULE ENGINE & EXECUTION LOGIC
+     * ===================================================================== */
+
+    function cloneQueue(queue) {
+      return queue.map(a => ({ ...a }));
+    }
+
+    function serializeQueue(queue) {
+      return queue.map(a => `${a.id}:${a.facing}:${a.tilt}`).join('|');
+    }
+
+    /**
+     * Resolves CANCEL ('CANCEL') symbols in a single aircraft's vertical stack.
+     * Whenever 'CANCEL' appears, it cancels ONLY the immediately preceding order.
+     * Returns an array of { op, cancelled, isCancelToken }.
+     */
+    function resolveStackCancellations(stack, cancelMode = 'standard') {
+      if (cancelMode === 'ignore') {
+        return stack.map(op => ({ op, cancelled: false, isCancelToken: op === 'CANCEL' }));
+      }
+      if (cancelMode === 'cancelAllPrior') {
+        const items = stack.map(op => ({ op, cancelled: false, isCancelToken: op === 'CANCEL' }));
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].op === 'CANCEL') {
+            for (let j = 0; j < i; j++) {
+              if (!items[j].isCancelToken) items[j].cancelled = true;
+            }
+          }
+        }
+        return items;
+      }
+
+      // Standard official rule: CANCEL cancels only the single immediately preceding order
+      const items = stack.map(op => ({ op, cancelled: false, isCancelToken: op === 'CANCEL' }));
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].op === 'CANCEL' && i > 0) {
+          // Mark the immediately preceding order as cancelled
+          if (!items[i - 1].isCancelToken) {
+            items[i - 1].cancelled = true;
+          }
+        }
+      }
+      return items;
+    }
+
+    /**
+     * Executes all stacks on a starting queue and returns { finalQueue, steps }.
+     * Optional `mutation` parameter is used to generate realistic, smart distractors.
+     */
+    function executeRules(startQueue, stacksById, mutation = null) {
+      const queue = cloneQueue(startQueue);
+      const steps = [];
+
+      // Determine aircraft processing order (standard: initial left-to-right)
+      let orderedIds = startQueue.map(a => a.id);
+      if (mutation === 'rightToLeft') {
+        orderedIds = [...orderedIds].reverse();
+      }
+
+      for (const id of orderedIds) {
+        let rawStack = stacksById[id] || [];
+        const startPos = startQueue.findIndex(a => a.id === id);
+        const startAc = startQueue[startPos];
+
+        if (rawStack.length === 0) {
+          steps.push(
+            `${aircraftBadgeHTML(startAc)} <span class="text-slate-500 text-xs">(Start: ${formatAircraftState(startAc, startPos)})</span>: No orders.`
+          );
+          continue;
+        }
+
+        if (mutation === 'bottomToTop') {
+          rawStack = [...rawStack].reverse();
+        }
+
+        const cancelMode =
+          mutation === 'ignoreCancel' ? 'ignore' :
+          mutation === 'cancelAllPrior' ? 'cancelAllPrior' :
+          'standard';
+
+        const resolved = resolveStackCancellations(rawStack, cancelMode);
+        const opDescriptions = [];
+
+        for (let i = 0; i < resolved.length; i++) {
+          const item = resolved[i];
+          if (item.isCancelToken) continue;
+
+          if (item.cancelled) {
+            opDescriptions.push(
+              `<span class="line-through text-slate-400">${RULES[item.op].symbolChar} ${RULES[item.op].label}</span> <span class="text-rose-600 font-semibold">(cancelled by ✕)</span>`
+            );
+            continue;
+          }
+
+          // Locate aircraft's current live index in queue
+          const idx = queue.findIndex(a => a.id === id);
+          const ac = queue[idx];
+          let op = item.op;
+
+          // Apply distractor confusions if requested
+          if (mutation === 'confuseMoveLeftWithFront' && op === 'MOVE_LEFT') op = 'FRONT';
+          if (mutation === 'confuseMoveLeftWithTurnLeft' && op === 'MOVE_LEFT') op = 'LEFT';
+          if (mutation === 'confuseMoveLeftWithMoveRight' && op === 'MOVE_LEFT') op = 'MOVE_RIGHT';
+          if (mutation === 'confuseMoveRightWithMoveLeft' && op === 'MOVE_RIGHT') op = 'MOVE_LEFT';
+          if (mutation === 'confuseMoveRightWithTurnRight' && op === 'MOVE_RIGHT') op = 'RIGHT';
+          if (mutation === 'confuseFrontWithMoveLeft' && op === 'FRONT') op = 'MOVE_LEFT';
+
+          switch (op) {
+            case 'UP':
+              ac.tilt = 'up';
+              opDescriptions.push(`<strong>▲ Take off</strong> (nose-up, facing ${ac.facing})`);
+              break;
+            case 'DOWN':
+              ac.tilt = 'down';
+              opDescriptions.push(`<strong>▼ Land</strong> (nose-down, facing ${ac.facing})`);
+              break;
+            case 'LEFT':
+              ac.facing = 'left';
+              if (mutation === 'resetTiltOnTurn') ac.tilt = 'level';
+              opDescriptions.push(`<strong>◀ Turn Left</strong> (faces left, ${ac.tilt === 'level' ? 'level' : 'nose-' + ac.tilt})`);
+              break;
+            case 'RIGHT':
+              ac.facing = 'right';
+              if (mutation === 'resetTiltOnTurn') ac.tilt = 'level';
+              opDescriptions.push(`<strong>▶ Turn Right</strong> (faces right, ${ac.tilt === 'level' ? 'level' : 'nose-' + ac.tilt})`);
+              break;
+            case 'FRONT':
+              if (mutation === 'resetTiltOnMove') ac.tilt = 'level';
+              if (idx > 0) {
+                const [moved] = queue.splice(idx, 1);
+                queue.unshift(moved);
+                opDescriptions.push(`<strong>○ Move to Front</strong> (→ Pos 1)`);
+              } else {
+                opDescriptions.push(`<strong>○ Move to Front</strong> (already Pos 1)`);
+              }
+              break;
+            case 'MOVE_LEFT':
+              if (mutation === 'resetTiltOnMove') ac.tilt = 'level';
+              if (idx > 0) {
+                const temp = queue[idx - 1];
+                queue[idx - 1] = queue[idx];
+                queue[idx] = temp;
+                opDescriptions.push(`<strong>← Move Left</strong> (→ Pos ${idx})`);
+              } else {
+                opDescriptions.push(`<strong>← Move Left</strong> (already Pos 1, no change)`);
+              }
+              break;
+            case 'MOVE_RIGHT':
+              if (mutation === 'resetTiltOnMove') ac.tilt = 'level';
+              if (idx < queue.length - 1) {
+                const temp = queue[idx + 1];
+                queue[idx + 1] = queue[idx];
+                queue[idx] = temp;
+                opDescriptions.push(`<strong>→ Move Right</strong> (→ Pos ${idx + 2})`);
+              } else {
+                opDescriptions.push(`<strong>→ Move Right</strong> (already Pos ${queue.length}, no change)`);
+              }
+              break;
+          }
+        }
+
+        const endIdx = queue.findIndex(a => a.id === id);
+        const endAc = queue[endIdx];
+        steps.push(
+          `${aircraftBadgeHTML(startAc)} <span class="text-slate-500 text-xs">(Start: ${formatAircraftState(startAc, startPos)})</span>: ${opDescriptions.join(' → ')} <span class="text-slate-600 font-semibold text-xs">⇒ Now: ${formatAircraftState(endAc, endIdx)}</span>.`
+        );
+      }
+
+      return { finalQueue: queue, steps };
+    }
+
+    /* =====================================================================
+     * 4. DYNAMIC QUESTION & SMART DISTRACTOR GENERATOR
+     * ===================================================================== */
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function pickRandom(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    /**
+     * Generates a single valid stack of `length` symbols for an aircraft.
+     * Guarantees CANCEL ('CANCEL') is NEVER at index 0 and NEVER immediately after another CANCEL.
+     */
+    function generateStackForAircraft(length, startIndex, totalCount) {
+      const stack = [];
+      const nonCancelRules = ALL_RULE_KEYS.filter(r => r !== 'CANCEL');
+
+      for (let i = 0; i < length; i++) {
+        const canCancel = i > 0 && stack[i - 1] !== 'CANCEL';
+        // ~24% chance to insert CANCEL when valid
+        if (canCancel && Math.random() < 0.24) {
+          stack.push('CANCEL');
+        } else {
+          let candidate = pickRandom(nonCancelRules);
+
+          // Reduce no-op edge moves on index 0 or last index
+          if (startIndex === 0 && (candidate === 'FRONT' || candidate === 'MOVE_LEFT') && Math.random() < 0.75) {
+            candidate = pickRandom(['UP', 'DOWN', 'LEFT', 'RIGHT', 'MOVE_RIGHT']);
+          } else if (startIndex === totalCount - 1 && candidate === 'MOVE_RIGHT' && Math.random() < 0.75) {
+            candidate = pickRandom(['UP', 'DOWN', 'LEFT', 'RIGHT', 'FRONT', 'MOVE_LEFT']);
+          }
+
+          // Avoid immediate identical consecutive op
+          if (i > 0 && stack[i - 1] === candidate) {
+            const alts = nonCancelRules.filter(r => r !== candidate);
+            candidate = pickRandom(alts);
+          }
+          stack.push(candidate);
+        }
+      }
+      return stack;
+    }
+
+    /**
+     * Generates a full question strictly following Level 1, Level 2, or Level 3 specs:
+     * - Guaranteed unique type+color combinations from the 4 colors (Yellow, Blue, Green, Orange).
+     * - Per-aircraft order count strictly within [minOrdersPerAircraft, maxOrdersPerAircraft].
+     * - 4 strictly unique multiple-choice options verified via deep serialization.
+     */
+    function generateQuestion(levelNum) {
+      const cfg = LEVEL_CONFIG[levelNum];
+      let attempts = 0;
+
+      while (attempts < 100) {
+        attempts++;
+
+        // 1. Pick aircraft mix & assign unique colors per type (no duplicate type+color in queue)
+        const mix = pickRandom(cfg.mixOptions);
+        const planeColors = shuffleArray(AIRCRAFT_COLORS).slice(0, mix.planes);
+        const heliColors = shuffleArray(AIRCRAFT_COLORS).slice(0, mix.helis);
+
+        const rawAircraft = [
+          ...planeColors.map(color => ({ type: 'plane', color })),
+          ...heliColors.map(color => ({ type: 'helicopter', color }))
+        ];
+
+        const startQueue = shuffleArray(rawAircraft).map((item, idx) => ({
+          id: `ac_${idx}`,
+          type: item.type,
+          color: item.color,
+          facing: Math.random() < 0.5 ? 'left' : 'right',
+          tilt: pickRandom(['level', 'up', 'down'])
+        }));
+
+        // 2. Generate per-aircraft symbol stacks strictly within level's [min, max]
+        const stacksById = {};
+        let totalOrders = 0;
+        for (let idx = 0; idx < startQueue.length; idx++) {
+          const count = randInt(cfg.minOrdersPerAircraft, cfg.maxOrdersPerAircraft);
+          totalOrders += count;
+          stacksById[startQueue[idx].id] = generateStackForAircraft(count, idx, startQueue.length);
+        }
+
+        // Level 1 safeguard: ensure at least 1 aircraft has at least 1 order
+        if (totalOrders === 0) {
+          const randIdx = randInt(0, startQueue.length - 1);
+          stacksById[startQueue[randIdx].id] = generateStackForAircraft(1, randIdx, startQueue.length);
+        }
+
+        // 3. Execute official rules to get the true answer
+        const { finalQueue: correctQueue, steps } = executeRules(startQueue, stacksById);
+        const startSig = serializeQueue(startQueue);
+        const correctSig = serializeQueue(correctQueue);
+
+        // Ensure the puzzle actually produces a visible change
+        if (correctSig === startSig) continue;
+
+        // 4. Generate 3 strictly unique smart distractors
+        const distractorMap = new Map(); // sig -> queue
+        const candidateMutations = shuffleArray([
+          'ignoreCancel',
+          'cancelAllPrior',
+          'confuseMoveLeftWithMoveRight',
+          'confuseMoveRightWithMoveLeft',
+          'confuseMoveLeftWithFront',
+          'confuseMoveLeftWithTurnLeft',
+          'confuseMoveRightWithTurnRight',
+          'confuseFrontWithMoveLeft',
+          'rightToLeft',
+          'bottomToTop',
+          'resetTiltOnMove',
+          'resetTiltOnTurn'
+        ]);
+
+        for (const mut of candidateMutations) {
+          if (distractorMap.size >= 3) break;
+          const res = executeRules(startQueue, stacksById, mut);
+          const sig = serializeQueue(res.finalQueue);
+          if (sig !== correctSig && !distractorMap.has(sig)) {
+            distractorMap.set(sig, res.finalQueue);
+          }
+        }
+
+        // Fallback targeted realistic mutations if fewer than 3 distractors found
+        let fallbackGuard = 0;
+        while (distractorMap.size < 3 && fallbackGuard < 50) {
+          fallbackGuard++;
+          const mutated = cloneQueue(correctQueue);
+          const strat = randInt(0, 3);
+
+          if (strat === 0 && mutated.length >= 2) {
+            const swapIdx = randInt(0, mutated.length - 2);
+            [mutated[swapIdx], mutated[swapIdx + 1]] = [mutated[swapIdx + 1], mutated[swapIdx]];
+          } else if (strat === 1) {
+            const target = pickRandom(mutated);
+            target.facing = target.facing === 'left' ? 'right' : 'left';
+          } else if (strat === 2) {
+            const target = pickRandom(mutated);
+            const otherTilts = ['level', 'up', 'down'].filter(t => t !== target.tilt);
+            target.tilt = pickRandom(otherTilts);
+          } else {
+            const idx = randInt(1, mutated.length - 1);
+            const [item] = mutated.splice(idx, 1);
+            mutated.unshift(item);
+          }
+
+          const sig = serializeQueue(mutated);
+          if (sig !== correctSig && !distractorMap.has(sig)) {
+            distractorMap.set(sig, mutated);
+          }
+        }
+
+        if (distractorMap.size === 3) {
+          const rawOptions = [
+            { queue: correctQueue, isCorrect: true },
+            ...Array.from(distractorMap.values()).map(q => ({ queue: q, isCorrect: false }))
+          ];
+          const options = shuffleArray(rawOptions);
+          const correctIndex = options.findIndex(o => o.isCorrect);
+
+          return {
+            startQueue,
+            stacksById,
+            options,
+            correctIndex,
+            steps,
+            level: levelNum
+          };
+        }
+      }
+
+      throw new Error('Could not generate valid question.');
+    }
+
+    /* =====================================================================
+     * 5. APPLICATION STATE & SESSION CONTROLLER
+     * ===================================================================== */
+
+    const state = {
+      mode: 'practice',        // 'practice' | 'exam'
+      practiceLevel: '1',      // '1' | '2' | '3' | 'progressive'
+      totalQuestions: 15,
+      perQuestionSeconds: 0,   // 0 = untimed in practice mode
+      examTotalSeconds: 1200,  // 20:00 in exam mode
+
+      // Active session state
+      currentIndex: 0,
+      currentQuestion: null,
+      answeredCurrent: false,
+      history: [],             // Array of { question, chosenIndex, isCorrect, timeSpentMs }
+
+      // Timers
+      timerInterval: null,
+      sessionStartTime: 0,
+      questionStartTime: 0,
+      remainingSeconds: 0
+    };
+
+    /**
+     * Determines the active Level (1, 2, or 3) for a given 0-based question index.
+     * - Exam Mode (50 Qs): Q1-15 -> Level 1, Q16-30 -> Level 2, Q31-50 -> Level 3
+     * - Practice Progressive: proportional 30% / 30% / 40% split across Level 1, 2, 3
+     * - Practice Fixed Level: returns selected level 1, 2, or 3
+     */
+    function getLevelForQuestionIndex(idx) {
+      if (state.mode === 'exam') {
+        const qNum = idx + 1;
+        if (qNum <= 15) return 1;
+        if (qNum <= 30) return 2;
+        return 3;
+      }
+      if (state.practiceLevel === 'progressive') {
+        const ratio = idx / Math.max(1, state.totalQuestions);
+        if (ratio < 0.30) return 1;
+        if (ratio < 0.60) return 2;
+        return 3;
+      }
+      return parseInt(state.practiceLevel, 10) || 1;
+    }
+
+    /* --- Setup Screen Interactions --- */
+    function selectMode(mode) {
+      state.mode = mode;
+      const pBtn = document.getElementById('btn-mode-practice');
+      const eBtn = document.getElementById('btn-mode-exam');
+      const practiceOpts = document.getElementById('practice-options-panel');
+      const practiceLevelSec = document.getElementById('practice-level-section');
+      const examProgPanel = document.getElementById('exam-progression-panel');
+
+      if (mode === 'practice') {
+        pBtn.className = 'mode-card text-left p-4 rounded-2xl border-2 border-blue-600 bg-blue-50/70 transition-all focus:outline-none';
+        eBtn.className = 'mode-card text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-slate-300 transition-all focus:outline-none';
+        practiceOpts.classList.remove('hidden');
+        practiceLevelSec.classList.remove('hidden');
+        examProgPanel.classList.add('hidden');
+      } else {
+        eBtn.className = 'mode-card text-left p-4 rounded-2xl border-2 border-blue-600 bg-blue-50/70 transition-all focus:outline-none';
+        pBtn.className = 'mode-card text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-slate-300 transition-all focus:outline-none';
+        practiceOpts.classList.add('hidden');
+        practiceLevelSec.classList.add('hidden');
+        examProgPanel.classList.remove('hidden');
+      }
+    }
+
+    function selectPracticeLevel(lvl) {
+      state.practiceLevel = lvl;
+      ['1', '2', '3', 'progressive'].forEach(k => {
+        const btn = document.getElementById(`btn-lvl-${k}`);
+        if (k === lvl) {
+          btn.className = 'diff-card text-left p-3.5 rounded-2xl border-2 border-blue-600 bg-blue-50/70 transition-all';
+        } else {
+          btn.className = 'diff-card text-left p-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-slate-300 transition-all';
+        }
+      });
+    }
+
+    function showScreen(screenId) {
+      ['screen-setup', 'screen-game', 'screen-results'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById(screenId).classList.remove('hidden');
+    }
+
+    /* --- Start / Run Session --- */
+    function startSession() {
+      stopTimers();
+
+      if (state.mode === 'exam') {
+        state.totalQuestions = 50;
+        state.perQuestionSeconds = 0;
+        state.remainingSeconds = state.examTotalSeconds; // 20:00
+      } else {
+        state.totalQuestions = parseInt(document.getElementById('practice-count').value, 10) || 15;
+        state.perQuestionSeconds = parseInt(document.getElementById('practice-timer').value, 10) || 0;
+        state.remainingSeconds = state.perQuestionSeconds;
+      }
+
+      state.currentIndex = 0;
+      state.history = [];
+      state.sessionStartTime = Date.now();
+
+      // Render static 8-symbol legend table
+      renderLegend();
+
+      // Update HUD mode badge
+      const badge = document.getElementById('hud-mode-badge');
+      badge.textContent = state.mode === 'exam'
+        ? 'Exam Mode'
+        : (state.practiceLevel === 'progressive' ? 'Practice · Auto' : 'Practice');
+
+      showScreen('screen-game');
+      loadNextQuestion();
+      startTimerLoop();
+    }
+
+    function renderLegend() {
+      const tbody = document.getElementById('legend-table-body');
+      const compactDescriptions = {
+        UP:         '<strong>Take off:</strong> Tilt nose-up in facing direction.',
+        DOWN:       '<strong>Land:</strong> Tilt nose-down in facing direction.',
+        LEFT:       '<strong>Turn Left:</strong> Face left edge of screen.',
+        RIGHT:      '<strong>Turn Right:</strong> Face right edge of screen.',
+        FRONT:      '<strong>Move to Front:</strong> Jump to Pos 1, keep heading &amp; tilt.',
+        MOVE_LEFT:  '<strong>Move Left:</strong> Shift 1 spot left, keep heading &amp; tilt.',
+        MOVE_RIGHT: '<strong>Move Right:</strong> Shift 1 spot right, keep heading &amp; tilt.',
+        CANCEL:     '<strong>Cancel Previous:</strong> Cancel only the order directly above.'
+      };
+
+      tbody.innerHTML = ALL_RULE_KEYS.map(key => {
+        const rule = RULES[key];
+        return `
+          <tr class="hover:bg-slate-50/80">
+            <td class="py-2 px-2 text-center align-middle">
+              <span class="order-symbol !w-6 !h-6 text-slate-900">${rule.svg}</span>
+            </td>
+            <td class="py-2 pr-3 pl-1 leading-snug align-middle">${compactDescriptions[key]}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    /* --- Question Loading & Rendering --- */
+    function loadNextQuestion() {
+      if (state.currentIndex >= state.totalQuestions) {
+        finishSession();
+        return;
+      }
+
+      const levelNum = getLevelForQuestionIndex(state.currentIndex);
+      try {
+        state.currentQuestion = generateQuestion(levelNum);
+      } catch (err) {
+        console.error('Question generation error:', err);
+        state.currentQuestion = generateQuestion(1);
+      }
+
+      state.answeredCurrent = false;
+      state.questionStartTime = Date.now();
+
+      if (state.mode === 'practice' && state.perQuestionSeconds > 0) {
+        state.remainingSeconds = state.perQuestionSeconds;
+      }
+
+      renderQuestion();
+      updateTimerDisplay();
+    }
+
+    function renderQuestion() {
+      const q = state.currentQuestion;
+      const lvlCfg = LEVEL_CONFIG[q.level];
+
+      // Update HUD counters & Level badge
+      document.getElementById('hud-q-counter').textContent = `Question ${state.currentIndex + 1} / ${state.totalQuestions}`;
+      const lvlBadge = document.getElementById('hud-level-badge');
+      lvlBadge.textContent = lvlCfg.label;
+      lvlBadge.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold ${lvlCfg.badgeClasses}`;
+
+      // Hide practice feedback panel
+      document.getElementById('practice-feedback').classList.add('hidden');
+
+      // Render starting aircraft queue & vertical symbol stacks
+      const queueContainer = document.getElementById('question-queue');
+      const acSizeClass = q.startQueue.length >= 5
+        ? 'w-12 h-12 sm:w-14 sm:h-14'
+        : 'w-14 h-14 sm:w-16 sm:h-16';
+
+      queueContainer.innerHTML = q.startQueue.map(ac => {
+        const stack = q.stacksById[ac.id] || [];
+        const stackHTML = stack.map(opKey => {
+          const rule = RULES[opKey];
+          return `
+            <span class="order-symbol text-slate-900" title="${rule.label}">
+              ${rule.svg}
+            </span>
+          `;
+        }).join('');
+
+        return `
+          <div class="aircraft-slot min-w-[54px] sm:min-w-[70px]">
+            ${renderAircraftSVG(ac, acSizeClass)}
+            <div class="mt-2 flex flex-col items-center gap-1 min-h-[26px]">
+              ${stackHTML}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Render A–D answer rows
+      const letters = ['A', 'B', 'C', 'D'];
+      const optionsContainer = document.getElementById('options-container');
+      const optAcSize = q.startQueue.length >= 5
+        ? 'w-11 h-11 sm:w-12 sm:h-12'
+        : 'w-12 h-12 sm:w-14 sm:h-14';
+
+      optionsContainer.innerHTML = q.options.map((opt, idx) => {
+        const acListHTML = opt.queue.map(ac => renderAircraftSVG(ac, optAcSize)).join('');
+        return `
+          <button type="button" id="option-btn-${idx}" onclick="handleAnswer(${idx})"
+            class="option-row w-full rounded-xl px-3.5 sm:px-5 py-2.5 sm:py-3 flex items-center gap-3 sm:gap-5 text-left focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <span class="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center font-extrabold text-slate-800 text-sm sm:text-base shrink-0">
+              ${letters[idx]}
+            </span>
+            <div class="flex-1 flex items-center justify-start sm:justify-center gap-2 sm:gap-5 overflow-x-auto py-0.5">
+              ${acListHTML}
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    /* --- Answer Handling --- */
+    function handleAnswer(chosenIndex) {
+      if (state.answeredCurrent) return;
+      state.answeredCurrent = true;
+
+      const q = state.currentQuestion;
+      const isCorrect = chosenIndex === q.correctIndex;
+      const timeSpentMs = Date.now() - state.questionStartTime;
+
+      state.history.push({
+        question: q,
+        chosenIndex,
+        isCorrect,
+        timeSpentMs
+      });
+
+      // Exam mode: instant auto-advance with no feedback
+      if (state.mode === 'exam') {
+        state.currentIndex++;
+        loadNextQuestion();
+        return;
+      }
+
+      // Practice mode: highlight choices and show step-by-step walkthrough
+      for (let i = 0; i < 4; i++) {
+        const btn = document.getElementById(`option-btn-${i}`);
+        if (!btn) continue;
+        btn.disabled = true;
+        if (i === q.correctIndex) {
+          btn.classList.add('correct-choice');
+        } else if (i === chosenIndex && !isCorrect) {
+          btn.classList.add('wrong-choice');
+        }
+      }
+
+      const fbPanel = document.getElementById('practice-feedback');
+      const fbIcon = document.getElementById('feedback-icon');
+      const fbTitle = document.getElementById('feedback-title');
+      const fbSteps = document.getElementById('feedback-steps');
+      const nextBtn = document.getElementById('btn-next-question');
+      const letters = ['A', 'B', 'C', 'D'];
+
+      fbPanel.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'bg-rose-50', 'border-rose-200');
+      if (isCorrect) {
+        fbPanel.classList.add('bg-emerald-50', 'border-emerald-200');
+        fbIcon.className = 'w-7 h-7 rounded-full flex items-center justify-center text-white font-bold text-sm bg-emerald-600';
+        fbIcon.textContent = '✓';
+        fbTitle.className = 'font-extrabold text-base sm:text-lg text-emerald-900';
+        fbTitle.textContent = `Correct! (${letters[q.correctIndex]})`;
+      } else {
+        fbPanel.classList.add('bg-rose-50', 'border-rose-200');
+        fbIcon.className = 'w-7 h-7 rounded-full flex items-center justify-center text-white font-bold text-sm bg-rose-600';
+        fbIcon.textContent = '✕';
+        fbTitle.className = 'font-extrabold text-base sm:text-lg text-rose-900';
+        fbTitle.textContent = chosenIndex === -1
+          ? `Time's Up — Correct Answer: ${letters[q.correctIndex]}`
+          : `Incorrect — Correct Answer: ${letters[q.correctIndex]}`;
+      }
+
+      fbSteps.innerHTML = q.steps.map(step => `<li class="leading-relaxed">${step}</li>`).join('');
+      nextBtn.querySelector('span').textContent =
+        state.currentIndex + 1 >= state.totalQuestions ? 'View Results' : 'Next Question';
+
+      fbPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function nextQuestion() {
+      if (!state.answeredCurrent) return;
+      state.currentIndex++;
+      loadNextQuestion();
+    }
+
+    /* --- Timer Engine --- */
+    function stopTimers() {
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+    }
+
+    function startTimerLoop() {
+      stopTimers();
+      updateTimerDisplay();
+
+      state.timerInterval = setInterval(() => {
+        if (state.mode === 'exam') {
+          state.remainingSeconds = Math.max(0, state.remainingSeconds - 1);
+          updateTimerDisplay();
+          if (state.remainingSeconds <= 0) {
+            stopTimers();
+            finishSession();
+          }
+        } else {
+          // Practice mode
+          if (state.perQuestionSeconds > 0) {
+            if (!state.answeredCurrent) {
+              state.remainingSeconds = Math.max(0, state.remainingSeconds - 1);
+              updateTimerDisplay();
+              if (state.remainingSeconds <= 0) {
+                handleAnswer(-1); // Timeout
+              }
+            }
+          } else {
+            // Untimed: show elapsed session time
+            updateTimerDisplay();
+          }
+        }
+      }, 1000);
+    }
+
+    function formatTime(totalSeconds) {
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = Math.floor(totalSeconds % 60);
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function updateTimerDisplay() {
+      const hudTimer = document.getElementById('hud-timer');
+      const barFill = document.getElementById('timer-bar-fill');
+
+      if (state.mode === 'exam') {
+        hudTimer.textContent = formatTime(state.remainingSeconds);
+        const pct = (state.remainingSeconds / state.examTotalSeconds) * 100;
+        barFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        barFill.className = pct <= 15
+          ? 'h-full bg-rose-500 rounded-full'
+          : pct <= 35
+            ? 'h-full bg-amber-500 rounded-full'
+            : 'h-full bg-blue-500 rounded-full';
+      } else if (state.perQuestionSeconds > 0) {
+        hudTimer.textContent = formatTime(state.remainingSeconds);
+        const pct = (state.remainingSeconds / state.perQuestionSeconds) * 100;
+        barFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        barFill.className = pct <= 25
+          ? 'h-full bg-rose-500 rounded-full'
+          : pct <= 50
+            ? 'h-full bg-amber-500 rounded-full'
+            : 'h-full bg-blue-500 rounded-full';
+      } else {
+        const elapsedSec = Math.floor((Date.now() - state.sessionStartTime) / 1000);
+        hudTimer.textContent = formatTime(elapsedSec);
+        // Untimed practice: show question completion progress
+        const pct = ((state.currentIndex + 1) / Math.max(1, state.totalQuestions)) * 100;
+        barFill.style.width = `${Math.min(100, pct)}%`;
+        barFill.className = 'h-full bg-blue-500 rounded-full';
+      }
+    }
+
+    /* --- Results & Analytics --- */
+    function finishSession() {
+      stopTimers();
+      closeExitModal();
+      renderResults();
+      showScreen('screen-results');
+    }
+
+    function renderResults() {
+      const totalAnswered = state.history.length;
+      const correctCount = state.history.filter(h => h.isCorrect).length;
+      const accuracy = totalAnswered > 0 ? Math.round((correctCount / totalAnswered) * 100) : 0;
+      const totalElapsedSec = Math.max(1, Math.floor((Date.now() - state.sessionStartTime) / 1000));
+      const avgTimeSec = totalAnswered > 0
+        ? (state.history.reduce((sum, h) => sum + h.timeSpentMs, 0) / totalAnswered / 1000).toFixed(1)
+        : '0.0';
+
+      document.getElementById('res-mode-label').textContent =
+        state.mode === 'exam' ? 'Exam Mode · 50 Questions' : 'Practice Session Complete';
+      document.getElementById('stat-score').textContent = `${correctCount} / ${totalAnswered}`;
+      document.getElementById('stat-accuracy').textContent = `${accuracy}%`;
+      document.getElementById('stat-total-time').textContent = formatTime(totalElapsedSec);
+      document.getElementById('stat-avg-time').textContent = `${avgTimeSec}s`;
+
+      if (totalAnswered > 0) {
+        window.ATCScore.offer({
+          gameId: 'coded',
+          score: (correctCount / totalAnswered) * 100,
+          rawScore: `${correctCount}/${totalAnswered}`,
+          duration: formatTime(totalElapsedSec),
+          notes: state.mode === 'exam' ? 'Exam mode' : 'Practice'
+        });
+      }
+
+      // Level-by-Level Breakdown
+      const breakdownGrid = document.getElementById('level-breakdown-grid');
+      breakdownGrid.innerHTML = [1, 2, 3].map(lvl => {
+        const lvlItems = state.history.filter(h => h.question.level === lvl);
+        const lvlCorrect = lvlItems.filter(h => h.isCorrect).length;
+        const lvlTotal = lvlItems.length;
+        const lvlAcc = lvlTotal > 0 ? Math.round((lvlCorrect / lvlTotal) * 100) : null;
+        const cfg = LEVEL_CONFIG[lvl];
+
+        return `
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="font-extrabold text-slate-900 text-sm">${cfg.label} <span class="text-slate-400 font-semibold">(${cfg.rangeText})</span></span>
+              <span class="text-xs font-bold px-2 py-0.5 rounded-full ${lvlTotal === 0 ? 'bg-slate-200 text-slate-500' : lvlAcc >= 80 ? 'bg-emerald-100 text-emerald-700' : lvlAcc >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}">
+                ${lvlTotal === 0 ? 'N/A' : `${lvlAcc}%`}
+              </span>
+            </div>
+            <div class="text-xs text-slate-600">
+              ${lvlTotal === 0 ? 'No questions attempted in this level.' : `${lvlCorrect} of ${lvlTotal} correct`}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Missed Questions Review
+      const missed = state.history
+        .map((entry, idx) => ({ ...entry, qNum: idx + 1 }))
+        .filter(entry => !entry.isCorrect);
+
+      const missedBadge = document.getElementById('missed-count-badge');
+      const missedList = document.getElementById('missed-list');
+      missedBadge.textContent = `${missed.length} missed`;
+
+      if (missed.length === 0) {
+        missedList.innerHTML = `
+          <div class="p-6 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+            <div class="text-emerald-800 font-extrabold text-base">Perfect Run!</div>
+            <p class="text-emerald-700 text-sm mt-1">You didn't miss a single answered question in this session.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const letters = ['A', 'B', 'C', 'D'];
+      missedList.innerHTML = missed.map(item => {
+        const q = item.question;
+        const startHTML = q.startQueue.map(ac => {
+          const stack = q.stacksById[ac.id] || [];
+          const stackIcons = stack.map(k => `<span class="order-symbol !w-5 !h-5">${RULES[k].svg}</span>`).join('');
+          return `
+            <div class="flex flex-col items-center">
+              ${renderAircraftSVG(ac, 'w-11 h-11')}
+              <div class="flex flex-col items-center gap-0.5 mt-1">${stackIcons}</div>
+            </div>
+          `;
+        }).join('');
+
+        const correctHTML = q.options[q.correctIndex].queue
+          .map(ac => renderAircraftSVG(ac, 'w-10 h-10'))
+          .join('');
+
+        const chosenLabel = item.chosenIndex === -1
+          ? 'Timed Out'
+          : `Your Answer: ${letters[item.chosenIndex]}`;
+
+        return `
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-slate-900">Question ${item.qNum}</span>
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Level ${q.level}</span>
+              </div>
+              <div class="flex items-center gap-2 text-xs font-bold">
+                <span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700">${chosenLabel}</span>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">Correct: ${letters[q.correctIndex]}</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+              <div class="bg-white rounded-xl border border-slate-200 p-3">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Starting Queue &amp; Orders</div>
+                <div class="flex items-start justify-center gap-3 overflow-x-auto">${startHTML}</div>
+              </div>
+              <div class="bg-white rounded-xl border border-emerald-200 p-3">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600 mb-2">Correct Final Queue (${letters[q.correctIndex]})</div>
+                <div class="flex items-center justify-center gap-3 overflow-x-auto pt-2">${correctHTML}</div>
+              </div>
+            </div>
+
+            <ol class="space-y-1 text-xs sm:text-sm text-slate-700 list-decimal list-inside">
+              ${q.steps.map(s => `<li>${s}</li>`).join('')}
+            </ol>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* --- Modal & Navigation Controls --- */
+    function openExitModal() {
+      document.getElementById('exit-modal').classList.remove('hidden');
+    }
+
+    function closeExitModal() {
+      document.getElementById('exit-modal').classList.add('hidden');
+    }
+
+    function finishSessionEarly() {
+      finishSession();
+    }
+
+    function discardAndReturn() {
+      stopTimers();
+      closeExitModal();
+      showScreen('screen-setup');
+    }
+
+    function returnToSetup() {
+      stopTimers();
+      showScreen('screen-setup');
+    }
+
+    /* --- Keyboard Shortcuts (A-D, 1-4, Enter, Escape) --- */
+    document.addEventListener('keydown', (e) => {
+      const gameVisible = !document.getElementById('screen-game').classList.contains('hidden');
+      const modalVisible = !document.getElementById('exit-modal').classList.contains('hidden');
+
+      if (modalVisible) {
+        if (e.key === 'Escape') closeExitModal();
+        return;
+      }
+      if (!gameVisible) return;
+
+      const key = e.key.toLowerCase();
+      if (!state.answeredCurrent) {
+        if (key === 'a' || key === '1') handleAnswer(0);
+        else if (key === 'b' || key === '2') handleAnswer(1);
+        else if (key === 'c' || key === '3') handleAnswer(2);
+        else if (key === 'd' || key === '4') handleAnswer(3);
+      } else if (e.key === 'Enter' && state.mode === 'practice') {
+        e.preventDefault();
+        nextQuestion();
+      }
+    });
+
+    /* --- Initial Hero Preview on Load --- */
+    window.onload = function () {
+      const p1 = document.getElementById('hero-preview-1');
+      const p2 = document.getElementById('hero-preview-2');
+      if (p1) {
+        p1.innerHTML = renderAircraftSVG({
+          type: 'plane',
+          color: AIRCRAFT_COLORS[0],
+          facing: 'right',
+          tilt: 'up'
+        }, 'w-11 h-11');
+      }
+      if (p2) {
+        p2.innerHTML = renderAircraftSVG({
+          type: 'helicopter',
+          color: AIRCRAFT_COLORS[3],
+          facing: 'left',
+          tilt: 'level'
+        }, 'w-11 h-11');
+      }
+    };
+  </script>
+<!-- ==================== ATC SCORE SYNC (paste just before </body>) ==================== -->
+<!-- At game over, call (saves automatically): window.ATCScore.offer({ gameId: 'spatial', score: 87.5, rawScore: '28/32', duration: '05:10', notes: 'Full test' }) -->
+<!-- gameId must be one of: behavioural | relationships | radar | accuracy | coded | spatial | diffdash -->
+<style>
+  #atc-score-panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0d1526; color: #e2e8f0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
+  #atc-score-panel * { box-sizing: border-box; }
+  #atc-score-panel [hidden] { display: none !important; }
+  #atc-score-panel .atc-title { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399; }
+  #atc-score-panel .atc-summary { margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #fff; }
+  #atc-score-panel .atc-summary span { font-size: 13px; font-weight: 500; color: #94a3b8; margin-left: 6px; }
+  #atc-score-panel label { display: block; margin-bottom: 4px; font-size: 12px; color: #cbd5e1; }
+  #atc-score-panel input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #67e8f9; font: 600 14px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+  #atc-score-panel input:focus { outline: none; border-color: #06b6d4; }
+  #atc-score-panel .atc-actions { display: flex; gap: 8px; margin-top: 12px; }
+  #atc-score-panel button { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: transparent; color: #cbd5e1; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+  #atc-score-panel button.atc-primary { border-color: #10b981; background: #10b981; color: #022c22; }
+  #atc-score-panel button:disabled { opacity: 0.6; cursor: default; }
+  #atc-score-panel .atc-status { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
+  #atc-score-panel .atc-status.atc-error { color: #fca5a5; }
+  #atc-score-panel .atc-status.atc-ok { color: #6ee7b7; }
+</style>
+<script>
+  (function () {
+    const SCORES_API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+    const CALLSIGN_KEY = 'atc_callsign';
+
+    function readCallsign() {
+      try { return JSON.parse(window.localStorage.getItem(CALLSIGN_KEY) || '""'); } catch (e) { return ''; }
+    }
+
+    function writeCallsign(value) {
+      try { window.localStorage.setItem(CALLSIGN_KEY, JSON.stringify(value)); } catch (e) {}
+    }
+
+    function sanitizeCallsign(value) {
+      return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    // Saves the result as soon as the game ends. The player never types or changes the score;
+    // they are only asked for a callsign the first time, if this browser doesn't know one yet.
+    function offer(result) {
+      if (!/^https?:\/\//.test(SCORES_API_URL)) {
+        console.warn('ATCScore: SCORES_API_URL is not set, so this score was not saved.');
+        return;
+      }
+      const score = Math.round(Math.max(0, Math.min(100, Number(result.score) || 0)) * 10) / 10;
+
+      const old = document.getElementById('atc-score-panel');
+      if (old) old.remove();
+
+      const panel = el('div');
+      panel.id = 'atc-score-panel';
+      panel.setAttribute('role', 'status');
+      panel.setAttribute('aria-label', 'Leaderboard save');
+
+      const summary = el('p', 'atc-summary', score + '%');
+      if (result.rawScore) summary.appendChild(el('span', '', String(result.rawScore)));
+      const status = el('p', 'atc-status');
+      status.setAttribute('aria-live', 'polite');
+      const actions = el('div', 'atc-actions');
+      const saveBtn = el('button', 'atc-primary', 'Save');
+      saveBtn.type = 'button';
+      actions.append(saveBtn);
+
+      let input = null;
+      const known = sanitizeCallsign(readCallsign());
+      panel.append(el('p', 'atc-title', 'Leaderboard'), summary);
+      if (known.length < 2) {
+        const label = el('label', '', 'Your Callsign (asked once)');
+        label.htmlFor = 'atc-score-callsign';
+        input = el('input');
+        input.id = 'atc-score-callsign';
+        input.maxLength = 16;
+        input.autocomplete = 'off';
+        input.placeholder = 'e.g. QFA-12';
+        panel.append(label, input, actions);
+      } else {
+        actions.hidden = true;
+        panel.append(actions);
+      }
+      panel.append(status);
+      document.body.appendChild(panel);
+
+      function setStatus(text, tone) {
+        status.textContent = text;
+        status.className = 'atc-status' + (tone ? ' atc-' + tone : '');
+      }
+
+      let saving = false;
+      async function save() {
+        if (saving) return;
+        const callsign = input ? sanitizeCallsign(input.value) : known;
+        if (callsign.length < 2) {
+          setStatus('Callsign must be 2-16 letters, numbers or hyphens.', 'error');
+          if (input) input.focus();
+          return;
+        }
+        writeCallsign(callsign);
+        saving = true;
+        saveBtn.disabled = true;
+        if (input) input.disabled = true;
+        setStatus('Saving for ' + callsign + '...');
+        try {
+          // No Content-Type header: keeps this a "simple" request so Apps Script needs no CORS preflight.
+          const res = await fetch(SCORES_API_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              callsign: callsign,
+              gameId: result.gameId,
+              score: score,
+              rawScore: result.rawScore || '',
+              duration: result.duration || '',
+              notes: result.notes || '',
+              playerKey: window.atcPlayerKey(),
+              source: 'auto'
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Save failed');
+          actions.hidden = true;
+          setStatus('Saved for ' + callsign + '.', 'ok');
+          setTimeout(() => panel.remove(), 3000);
+        } catch (err) {
+          console.error('ATCScore save failed:', err);
+          setStatus('Could not save: ' + err.message, 'error');
+          saveBtn.textContent = 'Try again';
+          saveBtn.disabled = false;
+          actions.hidden = false;
+          if (input) input.disabled = false;
+        } finally {
+          saving = false;
+        }
+      }
+
+      if (input) {
+        // Keep typing in the callsign box from triggering the game's keyboard shortcuts.
+        ['keydown', 'keyup', 'keypress'].forEach(type => {
+          input.addEventListener(type, (e) => {
+            e.stopPropagation();
+            if (type === 'keydown' && e.key === 'Enter') save();
+          });
+        });
+        input.addEventListener('input', () => { input.value = sanitizeCallsign(input.value); });
+        setTimeout(() => input.focus(), 50);
+      }
+      saveBtn.addEventListener('click', save);
+      if (!input) save();
+    }
+
+    window.ATCScore = { offer: offer };
+  })();
+</script>
+<!-- ==================== END ATC SCORE SYNC ==================== -->
+</body>
+</html>

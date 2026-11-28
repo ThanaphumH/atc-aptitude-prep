@@ -1,0 +1,2119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // ATC player key: a random id kept in this browser and sent with every save,
+  // so the sheet owner can see which saves came from the same browser.
+  window.atcPlayerKey = function () {
+    var KEY = 'atc_player_key';
+    try {
+      var k = window.localStorage.getItem(KEY);
+      if (!k || !/^[a-f0-9]{32}$/.test(k)) {
+        var a = new Uint8Array(16);
+        window.crypto.getRandomValues(a);
+        k = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        window.localStorage.setItem(KEY, k);
+      }
+      return k;
+    } catch (e) { return ''; }
+  };
+</script>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ATC Spatial Reasoning Aptitude Trainer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-cockpit: #060b14;
+      --bg-panel: #0c1424;
+      --border-panel: #1e2d45;
+      --accent-cyan: #38bdf8;
+      --accent-red: #ef4444;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-cockpit);
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 55%),
+        linear-gradient(180deg, #060b14 0%, #09111f 100%);
+      color: #e2e8f0;
+      margin: 0;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Radar Container Glow & Feedback States */
+    .radar-shell {
+      position: relative;
+      background: radial-gradient(circle at center, #0d1a2e 0%, #070e1a 72%, #050a14 100%);
+      border: 2px solid #1e324d;
+      box-shadow:
+        inset 0 0 40px rgba(0, 0, 0, 0.75),
+        0 10px 30px rgba(0, 0, 0, 0.55);
+      transition: border-color 110ms ease, box-shadow 110ms ease;
+    }
+
+    .radar-shell.flash-correct {
+      border-color: #10b981;
+      box-shadow:
+        inset 0 0 36px rgba(16, 185, 129, 0.32),
+        0 0 28px rgba(16, 185, 129, 0.45);
+    }
+
+    .radar-shell.flash-wrong {
+      border-color: #ef4444;
+      box-shadow:
+        inset 0 0 36px rgba(239, 68, 68, 0.38),
+        0 0 28px rgba(239, 68, 68, 0.5);
+    }
+
+    /* Responsive 4:3 Widescreen ATC Radar Scope */
+    .radar-4x3 {
+      width: min(100%, 1080px, calc(68dvh * 4 / 3));
+      aspect-ratio: 4 / 3;
+    }
+
+    /* Matches HUD, cue readout, and controls to the expanded 4:3 scope width */
+    .game-col-w {
+      width: min(100%, 1080px, calc(68dvh * 4 / 3));
+    }
+
+    /* Tactile Cockpit Answer Buttons */
+    .btn-answer {
+      position: relative;
+      transition: transform 80ms ease, box-shadow 120ms ease, background-color 120ms ease;
+      touch-action: manipulation;
+    }
+
+    .btn-answer:active,
+    .btn-answer.key-pressed {
+      transform: translateY(2px) scale(0.985);
+    }
+
+    .btn-true {
+      background: linear-gradient(180deg, #059669 0%, #047857 100%);
+      border: 1px solid #34d399;
+      box-shadow: 0 5px 0 #064e3b, 0 8px 20px rgba(5, 150, 105, 0.3);
+    }
+    .btn-true:hover {
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+    }
+    .btn-true:active,
+    .btn-true.key-pressed {
+      box-shadow: 0 2px 0 #064e3b, 0 4px 10px rgba(5, 150, 105, 0.25);
+    }
+
+    .btn-false {
+      background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%);
+      border: 1px solid #f87171;
+      box-shadow: 0 5px 0 #7f1d1d, 0 8px 20px rgba(220, 38, 38, 0.3);
+    }
+    .btn-false:hover {
+      background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+    }
+    .btn-false:active,
+    .btn-false.key-pressed {
+      box-shadow: 0 2px 0 #7f1d1d, 0 4px 10px rgba(220, 38, 38, 0.25);
+    }
+
+    /* Level-Up Toast Animation */
+    @keyframes toastSlideIn {
+      0% { opacity: 0; transform: translate(-50%, -10px) scale(0.94); }
+      15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -8px) scale(0.97); }
+    }
+
+    .level-toast-active {
+      animation: toastSlideIn 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Subtle Toggle Pill */
+    .seg-btn {
+      transition: all 140ms ease;
+    }
+    .seg-btn[data-active="true"] {
+      background-color: rgba(56, 189, 248, 0.18);
+      color: #38bdf8;
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: inset 0 0 12px rgba(56, 189, 248, 0.14);
+    }
+    .seg-btn[data-active="false"] {
+      background-color: rgba(15, 23, 42, 0.6);
+      color: #94a3b8;
+      border-color: #1e293b;
+    }
+    .seg-btn[data-active="false"]:hover {
+      color: #cbd5e1;
+      border-color: #334155;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #060b14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e2d45;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between min-h-[100dvh] px-2.5 py-2 sm:px-4 sm:py-2.5">
+
+  <!-- Top Header Bar -->
+  <header class="w-full max-w-6xl flex items-center justify-between gap-2 pb-1.5 sm:pb-2 border-b border-slate-800/80">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shrink-0">
+        <!-- Mini ATC Radar SVG Icon -->
+        <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9" opacity="0.45"></circle>
+          <circle cx="12" cy="12" r="4" opacity="0.7"></circle>
+          <path d="M12 12L18.5 5.5" stroke-linecap="round"></path>
+          <circle cx="15.5" cy="8.5" r="1.5" fill="#ef4444" stroke="none"></circle>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-100 leading-tight">
+          ATC SPATIAL REASONING
+        </h1>
+        <p class="text-[11px] sm:text-xs text-slate-400 font-mono-tech tracking-wide">
+          AIRSERVICES APTITUDE SIMULATOR
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Fullscreen Toggle -->
+      <button id="btn-fullscreen" type="button" title="Toggle Fullscreen"
+        class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-slate-300 hover:text-sky-300 hover:border-sky-500/50 text-xs font-mono-tech flex items-center gap-1.5 transition">
+        <span id="fs-icon">⛶</span>
+        <span class="hidden sm:inline" id="fs-label">FULLSCREEN</span>
+      </button>
+
+      <!-- Sound Toggle -->
+      <button id="btn-sound" type="button" title="Toggle Sound Effects"
+        class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-slate-300 hover:text-sky-300 hover:border-sky-500/50 text-xs font-mono-tech flex items-center gap-1.5 transition">
+        <span id="sound-icon">🔊</span>
+        <span class="hidden sm:inline" id="sound-label">SFX ON</span>
+      </button>
+
+      <!-- Finish Session Button (visible during gameplay for Untimed / early summary) -->
+      <button id="btn-finish" type="button"
+        class="hidden px-2.5 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/80 text-xs font-mono-tech font-bold transition">
+        FINISH
+      </button>
+
+      <!-- Abort / Home Button (visible during gameplay) -->
+      <button id="btn-abort" type="button"
+        class="hidden px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-slate-300 hover:text-rose-300 hover:border-rose-500/50 text-xs font-mono-tech transition">
+        EXIT
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="w-full max-w-6xl flex-1 flex flex-col items-center justify-center py-1.5 sm:py-2">
+
+    <!-- ==================== 1. START / SETTINGS SCREEN ==================== -->
+    <section id="screen-start" class="w-full max-w-xl bg-[#0c1424]/95 border border-[#1e2d45] rounded-2xl p-4 sm:p-6 shadow-2xl">
+      <!-- Intro Brief -->
+      <div class="flex items-start justify-between gap-3 mb-4 pb-4 border-b border-slate-800">
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-mono-tech font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30 mb-2">
+            BRIEFING
+          </span>
+          <h2 class="text-lg sm:text-xl font-bold text-white">Determine Target Relative Position</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1 leading-relaxed">
+            Check if the <span class="text-red-400 font-semibold">RED Small Aircraft</span> is on the
+            <span class="text-white font-semibold">LEFT</span> or <span class="text-white font-semibold">RIGHT</span> of the
+            <span class="text-sky-200 font-semibold">White Big Aircraft</span> (and from the
+            <span class="text-amber-300 font-semibold">Eye's view</span> in Hard). Score
+            <span class="text-emerald-400 font-semibold">80%+</span> to pass.
+          </p>
+        </div>
+      </div>
+
+      <!-- Visual Legend Mini-Strip -->
+      <div class="grid grid-cols-4 gap-2 mb-5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/90 text-center text-[11px] sm:text-xs">
+        <div class="flex flex-col items-center gap-1">
+          <span class="w-3 h-3 rounded-full bg-slate-100 ring-2 ring-sky-400/60"></span>
+          <span class="text-slate-300 font-medium">Big Plane</span>
+          <span class="text-slate-500 text-[10px]">Reference</span>
+        </div>
+        <div class="flex flex-col items-center gap-1">
+          <span class="w-3 h-3 rounded-full bg-red-500 ring-2 ring-red-400/60"></span>
+          <span class="text-red-400 font-semibold">Red Plane</span>
+          <span class="text-slate-500 text-[10px]">Target</span>
+        </div>
+        <div class="flex flex-col items-center gap-1">
+          <span class="w-3 h-3 rounded-full bg-slate-500 ring-2 ring-slate-600/60"></span>
+          <span class="text-slate-400 font-medium">Grey Planes</span>
+          <span class="text-slate-500 text-[10px]">Distractors</span>
+        </div>
+        <div class="flex flex-col items-center gap-1">
+          <span class="w-3 h-3 rounded-full bg-amber-400 ring-2 ring-amber-400/60"></span>
+          <span class="text-amber-400 font-semibold">Amber Eye</span>
+          <span class="text-slate-500 text-[10px]">Hard Viewpoint</span>
+        </div>
+      </div>
+
+      <!-- Settings Grid -->
+      <div class="space-y-3.5 mb-5">
+        <!-- Starting Level -->
+        <div>
+          <label class="block text-[11px] font-mono-tech uppercase tracking-wider text-slate-400 mb-1.5">
+            Starting Level
+          </label>
+          <div class="grid grid-cols-3 gap-2" data-setting="difficulty">
+            <button type="button" class="seg-btn py-2 px-2.5 rounded-xl border text-xs font-semibold text-left" data-value="autoscale" data-active="true">
+              <div>Easy</div>
+              <div class="text-[10px] font-normal opacity-75">Scales Easy→Med</div>
+            </button>
+            <button type="button" class="seg-btn py-2 px-2.5 rounded-xl border text-xs font-semibold text-left" data-value="level2" data-active="false">
+              <div>Medium</div>
+              <div class="text-[10px] font-normal opacity-75">Hard at 10 streak</div>
+            </button>
+            <button type="button" class="seg-btn py-2 px-2.5 rounded-xl border text-xs font-semibold text-left" data-value="level3" data-active="false">
+              <div class="text-amber-300">Hard</div>
+              <div class="text-[10px] font-normal opacity-75">Eye Perspective</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Duration & Per-Question Timer -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-mono-tech uppercase tracking-wider text-slate-400 mb-1.5">
+              Test Duration
+            </label>
+            <div class="grid grid-cols-3 gap-1.5" data-setting="duration">
+              <button type="button" class="seg-btn py-2 px-1.5 rounded-xl border text-xs font-mono-tech font-bold" data-value="60" data-active="true">60s</button>
+              <button type="button" class="seg-btn py-2 px-1.5 rounded-xl border text-xs font-mono-tech font-bold" data-value="120" data-active="false">120s</button>
+              <button type="button" class="seg-btn py-2 px-1.5 rounded-xl border text-xs font-mono-tech font-bold" data-value="0" data-active="false">Untimed</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-mono-tech uppercase tracking-wider text-slate-400 mb-1.5">
+              Per-Question Timer
+            </label>
+            <div class="grid grid-cols-3 gap-1.5" data-setting="questionTimer">
+              <button type="button" class="seg-btn py-2 px-1.5 rounded-xl border text-xs font-mono-tech font-bold" data-value="0" data-active="true">Off</button>
+              <button type="button" class="seg-btn py-2 px-1.5 rounded-xl border text-xs font-mono-tech font-bold" data-value="3000" data-active="false">3s</button>
+              <button type="button" class="seg-btn py-2 px-1.5 rounded-xl border text-xs font-mono-tech font-bold" data-value="5000" data-active="false">5s</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Start & Test CTAs -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <button id="btn-start" type="button"
+          class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-sm sm:text-base tracking-wide shadow-lg shadow-sky-500/25 active:scale-[0.99] transition flex items-center justify-center gap-2">
+          <span>START PRACTICE</span>
+          <span class="text-[10px] font-mono-tech bg-black/25 px-2 py-0.5 rounded-md hidden sm:inline">SPACE</span>
+        </button>
+
+        <button id="btn-test" type="button"
+          class="w-full py-3 px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-extrabold text-sm sm:text-base tracking-wide shadow-lg shadow-amber-500/25 active:scale-[0.99] transition flex flex-col items-center justify-center leading-tight">
+          <span>TEST</span>
+          <span class="text-[10px] font-mono-tech font-bold opacity-85">Easy×10 • Med×10 • Hard×10 • 3s</span>
+        </button>
+      </div>
+
+      <!-- Keyboard Hint -->
+      <p class="text-center text-[11px] text-slate-500 mt-3 font-mono-tech">
+        Keys: <span class="text-slate-300">T / ←</span> = TRUE &nbsp;•&nbsp; <span class="text-slate-300">F / →</span> = FALSE
+      </p>
+    </section>
+
+    <!-- ==================== 2. ACTIVE GAMEPLAY SCREEN ==================== -->
+    <section id="screen-game" class="hidden w-full flex flex-col items-center gap-1.5 sm:gap-2">
+
+      <!-- Top HUD Telemetry Strip -->
+      <div class="game-col-w grid grid-cols-5 gap-1.5 sm:gap-2 bg-[#0c1424]/95 border border-[#1e2d45] rounded-xl p-1.5 sm:p-2">
+        <div class="flex flex-col items-center justify-center bg-slate-950/60 rounded-lg py-0.5 px-1 border border-slate-800/80">
+          <span id="hud-time-label" class="text-[9px] sm:text-[10px] font-mono-tech text-slate-400 uppercase">Time</span>
+          <span id="hud-time" class="text-sm sm:text-base font-mono-tech font-extrabold text-sky-400">60.0</span>
+        </div>
+        <div class="flex flex-col items-center justify-center bg-slate-950/60 rounded-lg py-0.5 px-1 border border-slate-800/80">
+          <span class="text-[9px] sm:text-[10px] font-mono-tech text-slate-400 uppercase">Score</span>
+          <span id="hud-score" class="text-sm sm:text-base font-mono-tech font-extrabold text-emerald-400">0</span>
+        </div>
+        <div class="flex flex-col items-center justify-center bg-slate-950/60 rounded-lg py-0.5 px-1 border border-slate-800/80">
+          <span class="text-[9px] sm:text-[10px] font-mono-tech text-slate-400 uppercase">Acc</span>
+          <span id="hud-acc" class="text-sm sm:text-base font-mono-tech font-extrabold text-slate-200">--%</span>
+        </div>
+        <div class="flex flex-col items-center justify-center bg-slate-950/60 rounded-lg py-0.5 px-1 border border-slate-800/80">
+          <span class="text-[9px] sm:text-[10px] font-mono-tech text-slate-400 uppercase">Streak</span>
+          <span id="hud-streak" class="text-sm sm:text-base font-mono-tech font-extrabold text-amber-400">0</span>
+        </div>
+        <div class="flex flex-col items-center justify-center bg-slate-950/60 rounded-lg py-0.5 px-1 border border-slate-800/80">
+          <span class="text-[9px] sm:text-[10px] font-mono-tech text-slate-400 uppercase">Level</span>
+          <span id="hud-level" class="text-xs sm:text-base font-mono-tech font-extrabold text-slate-100">EASY</span>
+        </div>
+      </div>
+
+      <!-- Active Modifiers Bar -->
+      <div class="game-col-w flex items-center justify-between gap-2 px-1 text-[10px] sm:text-xs font-mono-tech">
+        <div class="flex items-center gap-1.5 flex-wrap" id="hud-modifiers">
+          <span id="mod-heading" class="px-2 py-0.5 rounded-md border border-slate-800 bg-slate-900/70 text-slate-500 transition">RND HDG</span>
+          <span id="mod-compass" class="px-2 py-0.5 rounded-md border border-slate-800 bg-slate-900/70 text-slate-500 transition">COMPASS</span>
+          <span id="mod-distractor" class="px-2 py-0.5 rounded-md border border-slate-800 bg-slate-900/70 text-slate-500 transition">DISTRACTORS</span>
+          <span id="mod-eye" class="px-2 py-0.5 rounded-md border border-slate-800 bg-slate-900/70 text-slate-500 transition">EYE VIEW</span>
+        </div>
+        <span id="hud-mode-badge" class="text-slate-400 shrink-0 px-2 py-0.5 rounded-md border border-transparent transition">RED vs BIG</span>
+      </div>
+
+      <!-- Radar Display Container (4:3 Scope) -->
+      <div id="radar-shell" class="radar-shell radar-4x3 rounded-2xl overflow-hidden flex items-center justify-center">
+        <canvas id="radar-canvas" class="w-full h-full block"></canvas>
+
+        <!-- On-Canvas Level 3 Eye Perspective Indicator -->
+        <div id="eye-canvas-badge"
+          class="pointer-events-none hidden absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/70 text-amber-300 font-mono-tech text-[10px] sm:text-[11px] font-bold tracking-wider backdrop-blur-sm flex items-center gap-1.5 shadow-md">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span>EYE PERSPECTIVE</span>
+        </div>
+
+        <!-- Level-Up Non-Intrusive Badge Toast -->
+        <div id="level-toast"
+          class="pointer-events-none hidden absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/70 text-amber-300 font-mono-tech text-xs font-bold tracking-wider shadow-lg backdrop-blur-sm whitespace-nowrap">
+          MEDIUM: RANDOM HEADING
+        </div>
+
+        <!-- Micro Answer Feedback Pill -->
+        <div id="feedback-pill"
+          class="pointer-events-none opacity-0 transition-opacity duration-150 absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full font-mono-tech text-xs font-bold tracking-wide backdrop-blur-sm whitespace-nowrap">
+        </div>
+      </div>
+
+      <!-- Optional Per-Question Countdown Bar -->
+      <div id="q-timer-wrap" class="hidden game-col-w h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+        <div id="q-timer-bar" class="h-full bg-sky-400 transition-none" style="width: 100%;"></div>
+      </div>
+
+      <!-- Cockpit Cue Readout Box -->
+      <div id="cue-box" class="game-col-w bg-[#0c1424] border border-sky-500/35 rounded-xl py-1.5 sm:py-2 px-4 flex items-center justify-between shadow-lg transition-colors">
+        <div class="flex flex-col">
+          <span class="text-[10px] font-mono-tech uppercase tracking-widest text-slate-400">Red Aircraft Is</span>
+          <span id="cue-perspective-hint" class="text-[11px] sm:text-xs text-sky-400 font-semibold font-mono-tech tracking-wide">RELATIVE TO BIG AIRCRAFT</span>
+        </div>
+        <div id="cue-text" class="text-xl sm:text-2xl font-mono-tech font-extrabold tracking-widest text-white px-4 py-0.5 rounded-lg bg-slate-950/90 border border-slate-700/80 min-w-[130px] text-center">
+          LEFT
+        </div>
+      </div>
+
+      <!-- TRUE / FALSE Action Controls -->
+      <div class="game-col-w grid grid-cols-2 gap-3 pt-0.5 pb-0.5">
+        <button id="btn-true" type="button"
+          class="btn-answer btn-true py-3 sm:py-3.5 rounded-xl text-white font-extrabold text-base sm:text-lg tracking-wider flex flex-col items-center justify-center">
+          <span>TRUE</span>
+          <span class="text-[10px] font-mono-tech font-semibold opacity-80 mt-0.5">KEY: T / ←</span>
+        </button>
+
+        <button id="btn-false" type="button"
+          class="btn-answer btn-false py-3 sm:py-3.5 rounded-xl text-white font-extrabold text-base sm:text-lg tracking-wider flex flex-col items-center justify-center">
+          <span>FALSE</span>
+          <span class="text-[10px] font-mono-tech font-semibold opacity-80 mt-0.5">KEY: F / →</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 3. END-OF-ROUND ANALYTICS DASHBOARD ==================== -->
+    <section id="screen-results" class="hidden w-full max-w-xl bg-[#0c1424]/95 border border-[#1e2d45] rounded-2xl p-4 sm:p-6 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+        <div>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono-tech font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30 mb-1">
+            ASSESSMENT RESULT
+          </span>
+          <h2 class="text-lg sm:text-xl font-bold text-white">Performance Telemetry</h2>
+        </div>
+        <div class="text-right">
+          <div class="text-[10px] font-mono-tech text-slate-400 uppercase">Highest Level</div>
+          <div id="res-max-level" class="text-sm sm:text-base font-mono-tech font-extrabold text-amber-400">EASY</div>
+        </div>
+      </div>
+
+      <!-- Pass / Fail Result Banner (80% Benchmark) -->
+      <div id="res-status-banner" class="mb-5 p-3.5 sm:p-4 rounded-xl border bg-slate-950/80 border-slate-800 transition-colors">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div id="res-status-icon" class="w-10 h-10 rounded-xl flex items-center justify-center font-mono-tech text-lg font-extrabold shrink-0 bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">
+              ✓
+            </div>
+            <div>
+              <div id="res-status-title" class="text-base sm:text-lg font-extrabold tracking-wide text-emerald-400">
+                PASSED
+              </div>
+              <div id="res-status-sub" class="text-xs text-slate-400">
+                Met the 80% spatial reasoning pass benchmark.
+              </div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-[10px] font-mono-tech uppercase text-slate-400">Pass Mark</div>
+            <div class="text-sm font-mono-tech font-bold text-slate-200">80%</div>
+          </div>
+        </div>
+
+        <!-- Accuracy Progress vs 80% Threshold Marker -->
+        <div class="mt-3">
+          <div class="relative w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+            <div id="res-pass-bar" class="h-full bg-emerald-400 rounded-full transition-all duration-500" style="width: 0%;"></div>
+            <!-- 80% Vertical Benchmark Line -->
+            <div class="absolute top-0 bottom-0 w-0.5 bg-white/90 shadow" style="left: 80%;" title="80% Pass Threshold"></div>
+          </div>
+          <div class="flex justify-between text-[10px] font-mono-tech text-slate-500 mt-1">
+            <span>0%</span>
+            <span class="text-slate-300 font-semibold" style="margin-left: 56%;">80% PASS</span>
+            <span>100%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary KPI Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-5">
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3 text-center">
+          <div class="text-[10px] font-mono-tech text-slate-400 uppercase">Score</div>
+          <div id="res-score" class="text-2xl font-mono-tech font-extrabold text-emerald-400 mt-0.5">0</div>
+          <div id="res-ratio" class="text-[11px] font-mono-tech text-slate-500">0 / 0</div>
+        </div>
+        <div class="bg-slate-950/75 border border-amber-500/35 rounded-xl p-3 text-center col-span-2 sm:col-span-1">
+          <div class="text-[10px] font-mono-tech text-amber-300 uppercase">Best Score</div>
+          <div id="res-best-score" class="text-2xl font-mono-tech font-extrabold text-amber-400 mt-0.5">0</div>
+          <div id="res-best-meta" class="text-[11px] font-mono-tech text-slate-500">Session Best</div>
+        </div>
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3 text-center">
+          <div class="text-[10px] font-mono-tech text-slate-400 uppercase">Accuracy</div>
+          <div id="res-accuracy" class="text-2xl font-mono-tech font-extrabold text-sky-400 mt-0.5">0%</div>
+          <div class="text-[11px] font-mono-tech text-slate-500">Precision</div>
+        </div>
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3 text-center">
+          <div class="text-[10px] font-mono-tech text-slate-400 uppercase">Avg Reaction</div>
+          <div id="res-rt" class="text-2xl font-mono-tech font-extrabold text-white mt-0.5">0ms</div>
+          <div class="text-[11px] font-mono-tech text-slate-500">Speed</div>
+        </div>
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3 text-center">
+          <div class="text-[10px] font-mono-tech text-slate-400 uppercase">Best Streak</div>
+          <div id="res-streak" class="text-2xl font-mono-tech font-extrabold text-amber-400 mt-0.5">0</div>
+          <div class="text-[11px] font-mono-tech text-slate-500">In a Row</div>
+        </div>
+      </div>
+
+      <!-- Orientation Breakdown -->
+      <div class="bg-slate-950/65 border border-slate-800/90 rounded-xl p-3.5 sm:p-4 mb-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-mono-tech uppercase tracking-wider text-slate-300 font-bold">
+            Perspective &amp; Heading Breakdown
+          </h3>
+          <span class="text-[10px] font-mono-tech text-slate-500">ACC % • AVG RT</span>
+        </div>
+
+        <div class="space-y-3">
+          <!-- Upward (North-ish) -->
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-slate-200 font-medium">▲ Upward <span class="text-slate-500 font-mono-tech text-[10px]">(Pilot • 315°–45°)</span></span>
+              <span id="stat-up-text" class="font-mono-tech text-slate-300">--</span>
+            </div>
+            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+              <div id="stat-up-bar" class="h-full bg-emerald-400 rounded-full transition-all duration-500" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Sideways (East/West-ish) -->
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-slate-200 font-medium">◄► Sideways <span class="text-slate-500 font-mono-tech text-[10px]">(Pilot • 45°–135° / 225°–315°)</span></span>
+              <span id="stat-side-text" class="font-mono-tech text-slate-300">--</span>
+            </div>
+            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+              <div id="stat-side-bar" class="h-full bg-sky-400 rounded-full transition-all duration-500" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Inverted (South-ish) -->
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-slate-200 font-medium">▼ Inverted <span class="text-slate-500 font-mono-tech text-[10px]">(Pilot • 135°–225°)</span></span>
+              <span id="stat-down-text" class="font-mono-tech text-slate-300">--</span>
+            </div>
+            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+              <div id="stat-down-bar" class="h-full bg-rose-400 rounded-full transition-all duration-500" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Hard: Eye Perspective -->
+          <div class="pt-1 border-t border-slate-800/80">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-amber-300 font-semibold">◉ Eye Perspective <span class="text-amber-500/80 font-mono-tech text-[10px]">(Hard)</span></span>
+              <span id="stat-eye-text" class="font-mono-tech text-amber-200">--</span>
+            </div>
+            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+              <div id="stat-eye-bar" class="h-full bg-amber-400 rounded-full transition-all duration-500" style="width: 0%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-3">
+        <button id="btn-settings" type="button"
+          class="py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-sm transition">
+          CHANGE SETTINGS
+        </button>
+        <button id="btn-restart" type="button"
+          class="py-3 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-sm shadow-lg shadow-sky-500/20 transition flex items-center justify-center gap-2">
+          <span>PLAY AGAIN</span>
+          <span class="text-[10px] font-mono-tech bg-black/25 px-1.5 py-0.5 rounded hidden sm:inline">SPACE</span>
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="w-full max-w-6xl text-center text-[10px] font-mono-tech text-slate-600 pt-1">
+    SPATIAL ORIENTATION TRAINER • VECTOR PERSPECTIVE ENGINE
+  </footer>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+         1. CONFIGURATION & APPLICATION STATE
+         ===================================================================== */
+      const settings = {
+        difficulty: 'autoscale',   // 'autoscale' | 'level2' | 'level3'
+        duration: 60,              // 60 | 120 | 0 (0 = Untimed Practice)
+        questionTimer: 0,          // 0 (off) | 3000 | 5000 (ms)
+        sound: true
+      };
+
+      const PASS_THRESHOLD = 80;   // Minimum accuracy % required to pass
+      const TEST_ROUNDS_PER_LEVEL = 10;
+      const TEST_TOTAL_QUESTIONS = TEST_ROUNDS_PER_LEVEL * 3;
+      const TEST_QUESTION_TIMER_MS = 3000;
+
+      const bestStats = {
+        score: 0,
+        total: 0,
+        accuracy: 0,
+        hasRecord: false
+      };
+
+      const game = {
+        phase: 'start',            // 'start' | 'playing' | 'results'
+        mode: 'custom',            // 'custom' | 'test'
+        sessionStartTime: 0,
+        sessionEndTime: 0,
+        questionStartTime: 0,
+        rafId: null,
+        feedbackTimeoutId: null,
+        nextQuestionTimeoutId: null,
+        isTransitioning: false,
+
+        // Scoring & progression
+        score: 0,
+        totalAnswered: 0,
+        streak: 0,
+        bestStreak: 0,
+        currentStage: 'L1',        // 'L1' | 'L2A' | 'L2B' | 'L2C' | 'L3'
+        maxStageRank: 0,           // 0=L1, 1=L2A, 2=L2B, 3=L2C, 4=L3
+
+        // Telemetry log per question
+        history: [],
+
+        // Current visual scenario
+        scenario: null
+      };
+
+      /* =====================================================================
+         2. DOM ELEMENTS
+         ===================================================================== */
+      const screens = {
+        start: document.getElementById('screen-start'),
+        game: document.getElementById('screen-game'),
+        results: document.getElementById('screen-results')
+      };
+
+      const el = {
+        btnFullscreen: document.getElementById('btn-fullscreen'),
+        fsLabel: document.getElementById('fs-label'),
+        btnSound: document.getElementById('btn-sound'),
+        soundIcon: document.getElementById('sound-icon'),
+        soundLabel: document.getElementById('sound-label'),
+        btnFinish: document.getElementById('btn-finish'),
+        btnAbort: document.getElementById('btn-abort'),
+        btnStart: document.getElementById('btn-start'),
+        btnTest: document.getElementById('btn-test'),
+        btnTrue: document.getElementById('btn-true'),
+        btnFalse: document.getElementById('btn-false'),
+        btnRestart: document.getElementById('btn-restart'),
+        btnSettings: document.getElementById('btn-settings'),
+
+        hudTimeLabel: document.getElementById('hud-time-label'),
+        hudTime: document.getElementById('hud-time'),
+        hudScore: document.getElementById('hud-score'),
+        hudAcc: document.getElementById('hud-acc'),
+        hudStreak: document.getElementById('hud-streak'),
+        hudLevel: document.getElementById('hud-level'),
+        hudModeBadge: document.getElementById('hud-mode-badge'),
+        modHeading: document.getElementById('mod-heading'),
+        modCompass: document.getElementById('mod-compass'),
+        modDistractor: document.getElementById('mod-distractor'),
+        modEye: document.getElementById('mod-eye'),
+
+        radarShell: document.getElementById('radar-shell'),
+        canvas: document.getElementById('radar-canvas'),
+        eyeCanvasBadge: document.getElementById('eye-canvas-badge'),
+        levelToast: document.getElementById('level-toast'),
+        feedbackPill: document.getElementById('feedback-pill'),
+        qTimerWrap: document.getElementById('q-timer-wrap'),
+        qTimerBar: document.getElementById('q-timer-bar'),
+        cueBox: document.getElementById('cue-box'),
+        cueText: document.getElementById('cue-text'),
+        cuePerspectiveHint: document.getElementById('cue-perspective-hint'),
+
+        resMaxLevel: document.getElementById('res-max-level'),
+        resStatusBanner: document.getElementById('res-status-banner'),
+        resStatusIcon: document.getElementById('res-status-icon'),
+        resStatusTitle: document.getElementById('res-status-title'),
+        resStatusSub: document.getElementById('res-status-sub'),
+        resPassBar: document.getElementById('res-pass-bar'),
+        resScore: document.getElementById('res-score'),
+        resRatio: document.getElementById('res-ratio'),
+        resBestScore: document.getElementById('res-best-score'),
+        resBestMeta: document.getElementById('res-best-meta'),
+        resAccuracy: document.getElementById('res-accuracy'),
+        resRt: document.getElementById('res-rt'),
+        resStreak: document.getElementById('res-streak'),
+        statUpText: document.getElementById('stat-up-text'),
+        statUpBar: document.getElementById('stat-up-bar'),
+        statSideText: document.getElementById('stat-side-text'),
+        statSideBar: document.getElementById('stat-side-bar'),
+        statDownText: document.getElementById('stat-down-text'),
+        statDownBar: document.getElementById('stat-down-bar'),
+        statEyeText: document.getElementById('stat-eye-text'),
+        statEyeBar: document.getElementById('stat-eye-bar')
+      };
+
+      const ctx = el.canvas.getContext('2d');
+
+      /* =====================================================================
+         3. SYNTHESIZED COCKPIT AUDIO (ZERO EXTERNAL ASSETS)
+         ===================================================================== */
+      let audioCtx = null;
+
+      function playTone(type) {
+        if (!settings.sound) return;
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          if (type === 'correct') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(660, now);
+            osc.frequency.exponentialRampToValueAtTime(990, now + 0.065);
+            gain.gain.setValueAtTime(0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            osc.start(now);
+            osc.stop(now + 0.095);
+          } else if (type === 'wrong') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(210, now);
+            osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+            gain.gain.setValueAtTime(0.11, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.start(now);
+            osc.stop(now + 0.17);
+          } else if (type === 'levelup') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523.25, now);
+            osc.frequency.setValueAtTime(659.25, now + 0.07);
+            osc.frequency.setValueAtTime(783.99, now + 0.14);
+            gain.gain.setValueAtTime(0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            osc.start(now);
+            osc.stop(now + 0.29);
+          }
+        } catch (err) {
+          // Gracefully ignore audio errors in restricted contexts
+        }
+      }
+
+      /* =====================================================================
+         4. DIFFICULTY & MODIFIER CALCULATION
+         ===================================================================== */
+      function getDifficultyState() {
+        // Structured 30-Round Test Mode: Easy (1–10), Medium (11–20), Hard (21–30)
+        if (game.mode === 'test') {
+          if (game.totalAnswered < TEST_ROUNDS_PER_LEVEL) {
+            return {
+              stage: 'L1',
+              rank: 0,
+              label: 'EASY',
+              fullLabel: 'TEST • EASY (10 ROUNDS)',
+              randomTargetHeading: false,
+              compassRose: false,
+              distractors: false,
+              eyePerspective: false
+            };
+          }
+          if (game.totalAnswered < TEST_ROUNDS_PER_LEVEL * 2) {
+            return {
+              stage: 'L2C',
+              rank: 3,
+              label: 'MED',
+              fullLabel: 'TEST • MEDIUM (10 ROUNDS)',
+              randomTargetHeading: true,
+              compassRose: true,
+              distractors: true,
+              eyePerspective: false
+            };
+          }
+          return {
+            stage: 'L3',
+            rank: 4,
+            label: 'HARD',
+            fullLabel: 'TEST • HARD: EYE PERSPECTIVE',
+            randomTargetHeading: true,
+            compassRose: true,
+            distractors: true,
+            eyePerspective: true
+          };
+        }
+
+        const s = game.streak;
+
+        // Direct Hard: Eye Perspective
+        if (settings.difficulty === 'level3') {
+          return {
+            stage: 'L3',
+            rank: 4,
+            label: 'HARD',
+            fullLabel: 'HARD: EYE PERSPECTIVE',
+            randomTargetHeading: true,
+            compassRose: true,
+            distractors: true,
+            eyePerspective: true
+          };
+        }
+
+        // Medium: starts at full Medium, unlocks Hard at streak 10
+        if (settings.difficulty === 'level2') {
+          if (s >= 10) {
+            return {
+              stage: 'L3',
+              rank: 4,
+              label: 'HARD',
+              fullLabel: 'HARD: EYE PERSPECTIVE',
+              randomTargetHeading: true,
+              compassRose: true,
+              distractors: true,
+              eyePerspective: true
+            };
+          }
+          return {
+            stage: 'L2C',
+            rank: 3,
+            label: 'MED',
+            fullLabel: 'MEDIUM',
+            randomTargetHeading: true,
+            compassRose: true,
+            distractors: true,
+            eyePerspective: false
+          };
+        }
+
+        // Easy (Scales Easy -> Medium): Easy -> Med-A (5) -> Med-B (10) -> Med-C (15)
+        if (s >= 15) {
+          return {
+            stage: 'L2C',
+            rank: 3,
+            label: 'MED-C',
+            fullLabel: 'MEDIUM: DISTRACTOR AIRCRAFT',
+            randomTargetHeading: true,
+            compassRose: true,
+            distractors: true,
+            eyePerspective: false
+          };
+        }
+        if (s >= 10) {
+          return {
+            stage: 'L2B',
+            rank: 2,
+            label: 'MED-B',
+            fullLabel: 'MEDIUM: COMPASS ROSE',
+            randomTargetHeading: true,
+            compassRose: true,
+            distractors: false,
+            eyePerspective: false
+          };
+        }
+        if (s >= 5) {
+          return {
+            stage: 'L2A',
+            rank: 1,
+            label: 'MED-A',
+            fullLabel: 'MEDIUM: RANDOM HEADING',
+            randomTargetHeading: true,
+            compassRose: false,
+            distractors: false,
+            eyePerspective: false
+          };
+        }
+        return {
+          stage: 'L1',
+          rank: 0,
+          label: 'EASY',
+          fullLabel: 'EASY',
+          randomTargetHeading: false,
+          compassRose: false,
+          distractors: false,
+          eyePerspective: false
+        };
+      }
+
+      function updateModifierHUD(diff) {
+        el.hudLevel.textContent = diff.label;
+        el.hudLevel.className = 'text-xs sm:text-base font-mono-tech font-extrabold ' +
+          (diff.eyePerspective ? 'text-amber-400' : diff.rank === 0 ? 'text-slate-100' : 'text-sky-300');
+
+        const activeCls = 'px-2 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/15 text-sky-300 font-bold transition';
+        const eyeActiveCls = 'px-2 py-0.5 rounded-md border border-amber-400/80 bg-amber-500/20 text-amber-300 font-bold transition';
+        const idleCls = 'px-2 py-0.5 rounded-md border border-slate-800 bg-slate-900/70 text-slate-500 transition';
+
+        el.modHeading.className = diff.randomTargetHeading ? activeCls : idleCls;
+        el.modCompass.className = diff.compassRose ? activeCls : idleCls;
+        el.modDistractor.className = diff.distractors ? activeCls : idleCls;
+        el.modEye.className = diff.eyePerspective ? eyeActiveCls : idleCls;
+
+        // Prominent Hard Eye Perspective UI cues
+        if (diff.eyePerspective) {
+          el.hudModeBadge.textContent = 'HARD • EYE PERSPECTIVE';
+          el.hudModeBadge.className = 'shrink-0 px-2 py-0.5 rounded-md border border-amber-400/70 bg-amber-500/20 text-amber-300 font-bold transition';
+          el.eyeCanvasBadge.classList.remove('hidden');
+          el.cueBox.classList.remove('border-sky-500/35');
+          el.cueBox.classList.add('border-amber-400/70', 'bg-amber-950/20');
+          el.cuePerspectiveHint.textContent = "LEFT / RIGHT FROM EYE'S VIEW";
+          el.cuePerspectiveHint.className = 'text-[11px] sm:text-xs text-amber-400 font-bold font-mono-tech tracking-wide';
+        } else {
+          el.hudModeBadge.textContent = 'RED vs BIG';
+          el.hudModeBadge.className = 'text-slate-400 shrink-0 px-2 py-0.5 rounded-md border border-transparent transition';
+          el.eyeCanvasBadge.classList.add('hidden');
+          el.cueBox.classList.add('border-sky-500/35');
+          el.cueBox.classList.remove('border-amber-400/70', 'bg-amber-950/20');
+          el.cuePerspectiveHint.textContent = 'RELATIVE TO BIG AIRCRAFT';
+          el.cuePerspectiveHint.className = 'text-[11px] sm:text-xs text-sky-400 font-semibold font-mono-tech tracking-wide';
+        }
+      }
+
+      function showLevelToast(text) {
+        el.levelToast.textContent = text;
+        el.levelToast.classList.remove('hidden', 'level-toast-active');
+        void el.levelToast.offsetWidth;
+        el.levelToast.classList.add('level-toast-active');
+        playTone('levelup');
+      }
+
+      /* =====================================================================
+         5. VECTOR MATH & SCENARIO GENERATION
+         ===================================================================== */
+      function degToRad(deg) {
+        return (deg * Math.PI) / 180;
+      }
+
+      function normalizeDeg(deg) {
+        return ((deg % 360) + 360) % 360;
+      }
+
+      function randomRange(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      /**
+       * Evaluates whether the Red Target Aircraft is on the LEFT or RIGHT
+       * of the Big Airplane relative to the Big Airplane's heading.
+       */
+      function evaluateRelation(bigX, bigY, bigHeading, targetX, targetY) {
+        const refRad = degToRad(bigHeading);
+        const fx = Math.sin(refRad);
+        const fy = -Math.cos(refRad);
+        const rx = -fy;
+        const ry = fx;
+
+        const dx = targetX - bigX;
+        const dy = targetY - bigY;
+        const dotRight = dx * rx + dy * ry;
+
+        return dotRight >= 0 ? 'RIGHT' : 'LEFT';
+      }
+
+      /**
+       * Evaluates whether the Red Target Aircraft is on the LEFT or RIGHT
+       * of the Big Airplane from the Level 3 Eye Observer's perspective.
+       *
+       *   F = normalize(B - E)         (viewing direction from Eye to Big Airplane)
+       *   R = (-F.y, F.x)              (observer's Right unit vector)
+       *   D = S - B                    (offset of Red Aircraft from Big Airplane)
+       *   dotRight = D · R             (+ => RIGHT, - => LEFT)
+       */
+      function evaluateEyeRelation(eyeX, eyeY, bigX, bigY, targetX, targetY) {
+        const vx = bigX - eyeX;
+        const vy = bigY - eyeY;
+        const len = Math.hypot(vx, vy) || 1;
+        const fx = vx / len;
+        const fy = vy / len;
+
+        const rx = -fy;
+        const ry = fx;
+
+        const dx = targetX - bigX;
+        const dy = targetY - bigY;
+        const dotRight = dx * rx + dy * ry;
+
+        return dotRight >= 0 ? 'RIGHT' : 'LEFT';
+      }
+
+      /**
+       * Classifies the Big Airplane's heading into orientation buckets for analytics.
+       */
+      function classifyOrientation(bigHeading) {
+        const h = normalizeDeg(bigHeading);
+        if (h >= 315 || h < 45) return 'up';
+        if (h >= 135 && h < 225) return 'down';
+        return 'side';
+      }
+
+      // Isotropic 4:3 world coordinate bounds: y in [-1, 1], x in [-4/3, 4/3]
+      const SAFE_X = 1.14;
+      const SAFE_Y = 0.82;
+      const EYE_SAFE_X = 1.16;
+      const EYE_SAFE_Y = 0.84;
+
+      function inScreenBounds(x, y, maxX = SAFE_X, maxY = SAFE_Y) {
+        return Math.abs(x) <= maxX && Math.abs(y) <= maxY;
+      }
+
+      function generateScenario() {
+        const diff = getDifficultyState();
+
+        // Strictly LEFT / RIGHT directional cues across all levels
+        const allDirs = ['LEFT', 'RIGHT'];
+        const targetRelation = allDirs[Math.floor(Math.random() * allDirs.length)];
+        const bigHeading = Math.floor(Math.random() * 360);
+
+        let bigX = 0;
+        let bigY = 0;
+        let eye = null;
+        let targetX = 0;
+        let targetY = 0;
+        let verifiedRelation = targetRelation;
+
+        if (diff.eyePerspective) {
+          // Level 3: Spawn Big Aircraft, Eye Observer, and Red Target anywhere across the 4:3 screen
+          let placed = false;
+          for (let outer = 0; outer < 45 && !placed; outer++) {
+            bigX = randomRange(-SAFE_X, SAFE_X);
+            bigY = randomRange(-SAFE_Y, SAFE_Y);
+
+            const eyeX = randomRange(-EYE_SAFE_X, EYE_SAFE_X);
+            const eyeY = randomRange(-EYE_SAFE_Y, EYE_SAFE_Y);
+
+            // Ensure clear separation between Eye and Big Aircraft
+            const vx = bigX - eyeX;
+            const vy = bigY - eyeY;
+            const distEB = Math.hypot(vx, vy);
+            if (distEB < 0.48) continue;
+
+            const fx = vx / distEB;
+            const fy = vy / distEB;
+            const rx = -fy;
+            const ry = fx;
+
+            for (let inner = 0; inner < 45; inner++) {
+              // Minimum 35° clearance from the Eye-to-Big sightline axis
+              const theta = degToRad(randomRange(-52, 52));
+              const signR = targetRelation === 'RIGHT' ? 1 : -1;
+              const ux = signR * Math.cos(theta) * rx + Math.sin(theta) * fx;
+              const uy = signR * Math.cos(theta) * ry + Math.sin(theta) * fy;
+              const dist = randomRange(0.34, 1.05);
+
+              const cx = bigX + ux * dist;
+              const cy = bigY + uy * dist;
+              const dEye = Math.hypot(cx - eyeX, cy - eyeY);
+
+              if (dEye > 0.34 && inScreenBounds(cx, cy, SAFE_X, SAFE_Y)) {
+                eye = { x: eyeX, y: eyeY };
+                targetX = cx;
+                targetY = cy;
+                placed = true;
+                break;
+              }
+            }
+          }
+
+          // Fallback if needed
+          if (!placed) {
+            bigX = 0;
+            bigY = 0;
+            eye = { x: 0, y: 0.78 };
+            targetX = targetRelation === 'RIGHT' ? 0.55 : -0.55;
+            targetY = 0;
+          }
+
+          verifiedRelation = evaluateEyeRelation(eye.x, eye.y, bigX, bigY, targetX, targetY);
+        } else {
+          // Level 1 & Level 2: Spawn Big Aircraft and Red Target anywhere across the 4:3 screen
+          let placed = false;
+          for (let outer = 0; outer < 45 && !placed; outer++) {
+            bigX = randomRange(-SAFE_X, SAFE_X);
+            bigY = randomRange(-SAFE_Y, SAFE_Y);
+
+            for (let inner = 0; inner < 45; inner++) {
+              // Minimum 35° clearance away from Big Aircraft's nose/tail axis
+              const relAngleDeg = targetRelation === 'RIGHT'
+                ? randomRange(35, 145)
+                : randomRange(-145, -35);
+
+              const worldAngleRad = degToRad(normalizeDeg(bigHeading + relAngleDeg));
+              const dist = randomRange(0.34, 1.10);
+              const cx = bigX + Math.sin(worldAngleRad) * dist;
+              const cy = bigY - Math.cos(worldAngleRad) * dist;
+
+              if (inScreenBounds(cx, cy, SAFE_X, SAFE_Y)) {
+                targetX = cx;
+                targetY = cy;
+                placed = true;
+                break;
+              }
+            }
+          }
+
+          // Fallback if needed
+          if (!placed) {
+            bigX = 0;
+            bigY = 0;
+            const worldAngleRad = degToRad(normalizeDeg(bigHeading + (targetRelation === 'RIGHT' ? 90 : -90)));
+            targetX = Math.sin(worldAngleRad) * 0.52;
+            targetY = -Math.cos(worldAngleRad) * 0.52;
+          }
+
+          verifiedRelation = evaluateRelation(bigX, bigY, bigHeading, targetX, targetY);
+        }
+
+        // Target (Red) Airplane heading: aligned in L1, random independent heading in L2+ & L3
+        const targetHeading = diff.randomTargetHeading
+          ? Math.floor(Math.random() * 360)
+          : bigHeading;
+
+        // 50/50 balanced TRUE or FALSE cue
+        const isStatementTrue = Math.random() < 0.5;
+        let displayedCue = verifiedRelation;
+        if (!isStatementTrue) {
+          const falseOptions = allDirs.filter(d => d !== verifiedRelation);
+          displayedCue = falseOptions[Math.floor(Math.random() * falseOptions.length)];
+        }
+
+        // Generate 1–2 muted grey distractor aircraft anywhere across the 4:3 screen
+        const distractors = [];
+        if (diff.distractors) {
+          const count = Math.random() < 0.5 ? 1 : 2;
+          let attempts = 0;
+          while (distractors.length < count && attempts < 80) {
+            attempts++;
+            const dx = randomRange(-SAFE_X, SAFE_X);
+            const dy = randomRange(-SAFE_Y, SAFE_Y);
+
+            // Ensure clear separation from Big Plane, Red Target Plane, Eye Icon, and other Distractors
+            const dBig = Math.hypot(dx - bigX, dy - bigY);
+            const dTarget = Math.hypot(dx - targetX, dy - targetY);
+            const dEye = eye ? Math.hypot(dx - eye.x, dy - eye.y) : 1;
+            const dOthers = distractors.every(p => Math.hypot(dx - p.x, dy - p.y) > 0.28);
+
+            if (dBig > 0.34 && dTarget > 0.30 && dEye > 0.34 && dOthers) {
+              distractors.push({
+                x: dx,
+                y: dy,
+                heading: Math.floor(Math.random() * 360)
+              });
+            }
+          }
+        }
+
+        return {
+          big: { x: bigX, y: bigY, heading: bigHeading },
+          target: { x: targetX, y: targetY, heading: targetHeading },
+          eye,
+          distractors,
+          actualRelation: verifiedRelation,
+          displayedCue,
+          isStatementTrue,
+          orientationBucket: diff.eyePerspective ? 'eye' : classifyOrientation(bigHeading),
+          diff
+        };
+      }
+
+      /* =====================================================================
+         6. RESPONSIVE HIDPI CANVAS RENDERING
+         ===================================================================== */
+      function resizeCanvas() {
+        const rect = el.radarShell.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, Math.floor(rect.width));
+        const h = Math.max(1, Math.floor(rect.height));
+        el.canvas.width = Math.floor(w * dpr);
+        el.canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (game.phase === 'playing' && game.scenario) {
+          renderRadar(game.scenario);
+        }
+      }
+
+      function drawCompassRose(cx, cy, radius) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Degree ticks around outer ring
+        for (let deg = 0; deg < 360; deg += 15) {
+          const rad = degToRad(deg);
+          const isMajor = deg % 90 === 0;
+          const isMid = deg % 45 === 0;
+          const inner = radius - (isMajor ? 10 : isMid ? 7 : 4);
+
+          ctx.beginPath();
+          ctx.moveTo(Math.sin(rad) * inner, -Math.cos(rad) * inner);
+          ctx.lineTo(Math.sin(rad) * radius, -Math.cos(rad) * radius);
+          ctx.strokeStyle = isMajor
+            ? 'rgba(56, 189, 248, 0.55)'
+            : 'rgba(56, 189, 248, 0.25)';
+          ctx.lineWidth = isMajor ? 1.6 : 1;
+          ctx.stroke();
+        }
+
+        // Cardinal labels (N, E, S, W)
+        const labels = [
+          { text: 'N', deg: 0, color: '#38bdf8' },
+          { text: 'E', deg: 90, color: 'rgba(148, 163, 184, 0.85)' },
+          { text: 'S', deg: 180, color: 'rgba(148, 163, 184, 0.85)' },
+          { text: 'W', deg: 270, color: 'rgba(148, 163, 184, 0.85)' }
+        ];
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const labelR = radius - 18;
+        for (const item of labels) {
+          const rad = degToRad(item.deg);
+          ctx.fillStyle = item.color;
+          ctx.fillText(item.text, Math.sin(rad) * labelR, -Math.cos(rad) * labelR);
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws a crisp top-down aircraft silhouette with unmistakable nose, swept wings,
+       * tailplane, and cockpit canopy. Heading 0° points straight UP (-Y).
+       */
+      function drawAircraft(x, y, headingDeg, scale, style) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(degToRad(headingDeg));
+        ctx.scale(scale, scale);
+
+        ctx.shadowColor = style.glow || 'transparent';
+        ctx.shadowBlur = style.glowBlur || 0;
+
+        // Main airframe path
+        ctx.beginPath();
+        ctx.moveTo(0, -24);          // Nose tip
+        ctx.quadraticCurveTo(3.6, -18, 3.6, -9);
+        ctx.lineTo(23, 2);           // Right wingtip leading edge
+        ctx.lineTo(23, 6.5);         // Right wingtip trailing edge
+        ctx.lineTo(3.4, 3);          // Right wing root
+        ctx.lineTo(2.6, 14);         // Right fuselage rear
+        ctx.lineTo(10.5, 19.5);      // Right horizontal stabilizer
+        ctx.lineTo(10.5, 22.5);
+        ctx.lineTo(1.8, 19.8);
+        ctx.lineTo(0, 22.5);         // Tail cone
+        ctx.lineTo(-1.8, 19.8);
+        ctx.lineTo(-10.5, 22.5);     // Left horizontal stabilizer
+        ctx.lineTo(-10.5, 19.5);
+        ctx.lineTo(-2.6, 14);        // Left fuselage rear
+        ctx.lineTo(-3.4, 3);         // Left wing root
+        ctx.lineTo(-23, 6.5);        // Left wingtip trailing edge
+        ctx.lineTo(-23, 2);          // Left wingtip leading edge
+        ctx.lineTo(-3.6, -9);
+        ctx.quadraticCurveTo(-3.6, -18, 0, -24);
+        ctx.closePath();
+
+        ctx.fillStyle = style.fill;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = style.stroke;
+        ctx.stroke();
+
+        // Optional fuselage centerline accent
+        if (style.spine) {
+          ctx.beginPath();
+          ctx.moveTo(0, -14);
+          ctx.lineTo(0, 18);
+          ctx.strokeStyle = style.spine;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
+
+        // Cockpit windshield near nose
+        ctx.beginPath();
+        ctx.moveTo(0, -17.5);
+        ctx.quadraticCurveTo(2.5, -14.5, 2.0, -10.5);
+        ctx.lineTo(-2.0, -10.5);
+        ctx.quadraticCurveTo(-2.5, -14.5, 0, -17.5);
+        ctx.closePath();
+        ctx.fillStyle = style.cockpit;
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws the Level 3 Eye Observer around the outer perimeter, oriented directly
+       * toward the Big Airplane with a short, minimal directional gaze cue.
+       */
+      function drawEyeObserver(eyePxX, eyePxY, bigPxX, bigPxY, radarRadius) {
+        const dx = bigPxX - eyePxX;
+        const dy = bigPxY - eyePxY;
+        const angle = Math.atan2(dy, dx);
+        const s = Math.max(0.85, radarRadius / 195);
+        const coneLength = 38 * s;
+        const coneHalfAngle = degToRad(24);
+
+        ctx.save();
+
+        // 1. Short Subtle Amber Gaze Flare right in front of the Eye
+        const grad = ctx.createRadialGradient(eyePxX, eyePxY, 10 * s, eyePxX, eyePxY, coneLength);
+        grad.addColorStop(0, 'rgba(245, 158, 11, 0.28)');
+        grad.addColorStop(1, 'rgba(245, 158, 11, 0.0)');
+
+        ctx.beginPath();
+        ctx.moveTo(eyePxX, eyePxY);
+        ctx.arc(eyePxX, eyePxY, coneLength, angle - coneHalfAngle, angle + coneHalfAngle);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // 2. Shortest Directional Sightline Stub + Arrowhead just outside the Eye halo
+        const stubStart = 17 * s;
+        const stubEnd = 29 * s;
+        ctx.beginPath();
+        ctx.moveTo(eyePxX + Math.cos(angle) * stubStart, eyePxY + Math.sin(angle) * stubStart);
+        ctx.lineTo(eyePxX + Math.cos(angle) * stubEnd, eyePxY + Math.sin(angle) * stubEnd);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        const arrowDist = 31 * s;
+        const ax = eyePxX + Math.cos(angle) * arrowDist;
+        const ay = eyePxY + Math.sin(angle) * arrowDist;
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(5.5 * s, 0);
+        ctx.lineTo(-3.5 * s, -3.8 * s);
+        ctx.lineTo(-3.5 * s, 3.8 * s);
+        ctx.closePath();
+        ctx.fillStyle = '#fbbf24';
+        ctx.fill();
+        ctx.restore();
+
+        // 3. High-Visibility Amber/Gold Stylized Eye Icon oriented along viewing vector
+        ctx.translate(eyePxX, eyePxY);
+        ctx.rotate(angle);
+        ctx.scale(s, s);
+
+        // Outer amber halo ring
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+        ctx.stroke();
+
+        // Almond eye contour (wide perpendicular to sightline, pupil shifted forward toward +X)
+        ctx.shadowColor = 'rgba(245, 158, 11, 0.6)';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.moveTo(0, -12.5);
+        ctx.quadraticCurveTo(9.5, 0, 0, 12.5);
+        ctx.quadraticCurveTo(-9.5, 0, 0, -12.5);
+        ctx.closePath();
+        ctx.fillStyle = '#fef3c7';
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.stroke();
+
+        // Iris (shifted slightly forward in viewing direction +X)
+        ctx.beginPath();
+        ctx.arc(2.2, 0, 4.8, 0, Math.PI * 2);
+        ctx.fillStyle = '#d97706';
+        ctx.fill();
+
+        // Pupil
+        ctx.beginPath();
+        ctx.arc(3.0, 0, 2.3, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+
+        // Catchlight glint
+        ctx.beginPath();
+        ctx.arc(4.0, -1.2, 0.9, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function renderRadar(scenario) {
+        const w = el.radarShell.clientWidth;
+        const h = el.radarShell.clientHeight;
+        if (!w || !h) return;
+
+        const cx = w / 2;
+        const cy = h / 2;
+        const scaleUnit = Math.min(w / (4 / 3), h) / 2;
+        const radarRadius = Math.min(w, h) * 0.455;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // 1. Subtle ATC Grid Lines across full 4:3 scope
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+        ctx.lineWidth = 1;
+        const gridStep = Math.max(28, Math.floor(h / 9));
+        for (let x = cx % gridStep; x < w; x += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+          ctx.stroke();
+        }
+        for (let y = cy % gridStep; y < h; y += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+        }
+
+        // 2. Concentric Range Rings
+        const ringFractions = [0.33, 0.66, 0.98];
+        for (const frac of ringFractions) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, radarRadius * frac, 0, Math.PI * 2);
+          ctx.strokeStyle = frac > 0.9
+            ? 'rgba(56, 189, 248, 0.22)'
+            : 'rgba(56, 189, 248, 0.11)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // Crosshair axes extending across full 4:3 display
+        ctx.beginPath();
+        ctx.moveTo(0, cy);
+        ctx.lineTo(w, cy);
+        ctx.moveTo(cx, 0);
+        ctx.lineTo(cx, h);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Level 2 Stage B+: Compass Rose Overlay
+        if (scenario.diff.compassRose) {
+          drawCompassRose(cx, cy, radarRadius * 0.98);
+        }
+
+        const baseScale = Math.min(radarRadius / 205, 1.55);
+        const bx = cx + scenario.big.x * scaleUnit;
+        const by = cy + scenario.big.y * scaleUnit;
+
+        // 3b. Level 3: Eye Observer Cone, Sightline & Icon (rendered beneath aircraft)
+        if (scenario.eye) {
+          const ex = cx + scenario.eye.x * scaleUnit;
+          const ey = cy + scenario.eye.y * scaleUnit;
+          drawEyeObserver(ex, ey, bx, by, radarRadius);
+        }
+
+        // 4. Level 2 Stage C & Level 3: Muted Grey Distractor Aircraft
+        for (const d of scenario.distractors) {
+          const dx = cx + d.x * scaleUnit;
+          const dy = cy + d.y * scaleUnit;
+          drawAircraft(dx, dy, d.heading, baseScale * 0.62, {
+            fill: 'rgba(71, 85, 105, 0.85)',
+            stroke: 'rgba(148, 163, 184, 0.55)',
+            cockpit: 'rgba(15, 23, 42, 0.85)',
+            glow: 'rgba(0, 0, 0, 0.35)',
+            glowBlur: 4
+          });
+        }
+
+        // 5. Big Airplane (Reference Aircraft — Crisp White / Ice Cyan)
+        drawAircraft(bx, by, scenario.big.heading, baseScale * 1.48, {
+          fill: '#f1f5f9',
+          stroke: '#38bdf8',
+          cockpit: '#0284c7',
+          spine: 'rgba(56, 189, 248, 0.45)',
+          glow: 'rgba(56, 189, 248, 0.32)',
+          glowBlur: 12
+        });
+
+        // 6. Small Airplane (Target Aircraft — Distinct Bright RED)
+        const tx = cx + scenario.target.x * scaleUnit;
+        const ty = cy + scenario.target.y * scaleUnit;
+        drawAircraft(tx, ty, scenario.target.heading, baseScale * 0.78, {
+          fill: '#ef4444',
+          stroke: '#fca5a5',
+          cockpit: '#450a0a',
+          glow: 'rgba(239, 68, 68, 0.55)',
+          glowBlur: 12
+        });
+      }
+
+      /* =====================================================================
+         7. GAMEPLAY LIFECYCLE & LOOP
+         ===================================================================== */
+      function showScreen(name) {
+        screens.start.classList.toggle('hidden', name !== 'start');
+        screens.game.classList.toggle('hidden', name !== 'game');
+        screens.results.classList.toggle('hidden', name !== 'results');
+        el.btnAbort.classList.toggle('hidden', name !== 'game');
+        el.btnFinish.classList.toggle('hidden', name !== 'game');
+      }
+
+      function clearTimers() {
+        if (game.rafId) {
+          cancelAnimationFrame(game.rafId);
+          game.rafId = null;
+        }
+        if (game.feedbackTimeoutId) {
+          clearTimeout(game.feedbackTimeoutId);
+          game.feedbackTimeoutId = null;
+        }
+        if (game.nextQuestionTimeoutId) {
+          clearTimeout(game.nextQuestionTimeoutId);
+          game.nextQuestionTimeoutId = null;
+        }
+      }
+
+      function startGame(mode = 'custom') {
+        clearTimers();
+
+        game.phase = 'playing';
+        game.mode = mode === 'test' ? 'test' : 'custom';
+        game.score = 0;
+        game.totalAnswered = 0;
+        game.streak = 0;
+        game.bestStreak = 0;
+        game.history = [];
+        game.isTransitioning = false;
+
+        const initDiff = getDifficultyState();
+        game.currentStage = initDiff.stage;
+        game.maxStageRank = initDiff.rank;
+
+        // Configure HUD labels
+        el.hudScore.textContent = '0';
+        el.hudAcc.textContent = '--%';
+        el.hudStreak.textContent = '0';
+
+        if (game.mode === 'test') {
+          el.hudTimeLabel.textContent = 'Round';
+          el.hudTime.textContent = `1/${TEST_TOTAL_QUESTIONS}`;
+          el.hudTime.classList.add('text-amber-400');
+          el.hudTime.classList.remove('text-sky-400', 'text-rose-400');
+        } else {
+          el.hudTimeLabel.textContent = 'Time';
+          el.hudTime.classList.add('text-sky-400');
+          el.hudTime.classList.remove('text-amber-400', 'text-rose-400');
+        }
+
+        const activeQuestionTimer = game.mode === 'test' ? TEST_QUESTION_TIMER_MS : settings.questionTimer;
+        el.qTimerWrap.classList.toggle('hidden', activeQuestionTimer <= 0);
+        el.levelToast.classList.add('hidden');
+        el.feedbackPill.style.opacity = '0';
+
+        showScreen('game');
+        resizeCanvas();
+
+        const now = performance.now();
+        game.sessionStartTime = now;
+        game.sessionEndTime = (game.mode === 'custom' && settings.duration > 0)
+          ? now + settings.duration * 1000
+          : 0;
+
+        loadNextQuestion();
+        game.rafId = requestAnimationFrame(gameLoop);
+      }
+
+      function loadNextQuestion() {
+        if (game.phase !== 'playing') return;
+
+        if (game.mode === 'test') {
+          const currentRound = Math.min(game.totalAnswered + 1, TEST_TOTAL_QUESTIONS);
+          el.hudTime.textContent = `${currentRound}/${TEST_TOTAL_QUESTIONS}`;
+        }
+
+        const scenario = generateScenario();
+        game.scenario = scenario;
+        game.questionStartTime = performance.now();
+        game.isTransitioning = false;
+
+        // Check for Level-Up notification in Auto-Scale or Level 2 -> Level 3 progression
+        if (scenario.diff.stage !== game.currentStage) {
+          const stageOrder = ['L1', 'L2A', 'L2B', 'L2C', 'L3'];
+          const prevRank = stageOrder.indexOf(game.currentStage);
+          if (scenario.diff.rank > prevRank) {
+            showLevelToast(scenario.diff.fullLabel);
+          }
+          game.currentStage = scenario.diff.stage;
+        }
+        if (scenario.diff.rank > game.maxStageRank) {
+          game.maxStageRank = scenario.diff.rank;
+        }
+
+        updateModifierHUD(scenario.diff);
+        el.cueText.textContent = scenario.displayedCue;
+        renderRadar(scenario);
+      }
+
+      function handleAnswer(userSaysTrue, isTimeout = false) {
+        if (game.phase !== 'playing' || game.isTransitioning || !game.scenario) return;
+        game.isTransitioning = true;
+
+        const rt = Math.round(performance.now() - game.questionStartTime);
+        const isCorrect = !isTimeout && (userSaysTrue === game.scenario.isStatementTrue);
+
+        game.totalAnswered++;
+        if (isCorrect) {
+          game.score++;
+          game.streak++;
+          if (game.streak > game.bestStreak) game.bestStreak = game.streak;
+          playTone('correct');
+        } else {
+          game.streak = 0;
+          playTone('wrong');
+        }
+
+        // Record telemetry for end-of-round analytics
+        game.history.push({
+          correct: isCorrect,
+          rt,
+          bucket: game.scenario.orientationBucket
+        });
+
+        // Update HUD immediately
+        const liveAcc = Math.round((game.score / game.totalAnswered) * 100);
+        el.hudScore.textContent = String(game.score);
+        el.hudAcc.textContent = `${liveAcc}%`;
+        el.hudStreak.textContent = String(game.streak);
+
+        // Instant visual feedback flash on radar frame
+        el.radarShell.classList.remove('flash-correct', 'flash-wrong');
+        void el.radarShell.offsetWidth;
+        el.radarShell.classList.add(isCorrect ? 'flash-correct' : 'flash-wrong');
+
+        // Brief micro-feedback pill
+        if (isCorrect) {
+          el.feedbackPill.textContent = `✓ CORRECT • ${rt}ms`;
+          el.feedbackPill.className = 'pointer-events-none transition-opacity duration-150 absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full font-mono-tech text-xs font-bold tracking-wide backdrop-blur-sm whitespace-nowrap bg-emerald-500/20 border border-emerald-400/60 text-emerald-300';
+        } else {
+          const reason = isTimeout ? 'TIME UP' : `WAS ${game.scenario.actualRelation}`;
+          el.feedbackPill.textContent = `✕ ${reason}`;
+          el.feedbackPill.className = 'pointer-events-none transition-opacity duration-150 absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full font-mono-tech text-xs font-bold tracking-wide backdrop-blur-sm whitespace-nowrap bg-rose-500/25 border border-rose-400/60 text-rose-200';
+        }
+
+        el.feedbackPill.style.opacity = '1';
+        clearTimeout(game.feedbackTimeoutId);
+        game.feedbackTimeoutId = setTimeout(() => {
+          el.radarShell.classList.remove('flash-correct', 'flash-wrong');
+          el.feedbackPill.style.opacity = '0';
+        }, 280);
+
+        // Low-latency transition to next question (or finish Test Mode after 30 rounds)
+        if (game.mode === 'test' && game.totalAnswered >= TEST_TOTAL_QUESTIONS) {
+          game.nextQuestionTimeoutId = setTimeout(() => {
+            endGame();
+          }, 180);
+        } else {
+          game.nextQuestionTimeoutId = setTimeout(() => {
+            loadNextQuestion();
+          }, 125);
+        }
+      }
+
+      function gameLoop(now) {
+        if (game.phase !== 'playing') return;
+
+        // Session countdown or Untimed Practice elapsed clock (skipped in Test Mode)
+        if (game.mode === 'custom') {
+          if (settings.duration > 0) {
+            const remainingMs = Math.max(0, game.sessionEndTime - now);
+            el.hudTime.textContent = (remainingMs / 1000).toFixed(1);
+
+            if (remainingMs <= 10000) {
+              el.hudTime.classList.remove('text-sky-400');
+              el.hudTime.classList.add('text-rose-400');
+            } else {
+              el.hudTime.classList.add('text-sky-400');
+              el.hudTime.classList.remove('text-rose-400');
+            }
+
+            if (remainingMs <= 0) {
+              endGame();
+              return;
+            }
+          } else {
+            const elapsedSec = Math.floor((now - game.sessionStartTime) / 1000);
+            const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+            const secs = String(elapsedSec % 60).padStart(2, '0');
+            el.hudTime.textContent = `${mins}:${secs}`;
+            el.hudTime.classList.add('text-sky-400');
+            el.hudTime.classList.remove('text-rose-400');
+          }
+        }
+
+        // Per-Question Timer (forced 3s in Test Mode, optional 3s/5s in Practice)
+        const activeQuestionTimer = game.mode === 'test' ? TEST_QUESTION_TIMER_MS : settings.questionTimer;
+        if (activeQuestionTimer > 0 && !game.isTransitioning) {
+          const elapsedQ = now - game.questionStartTime;
+          const pct = Math.max(0, 1 - elapsedQ / activeQuestionTimer);
+          el.qTimerBar.style.width = `${pct * 100}%`;
+
+          if (pct < 0.3) {
+            el.qTimerBar.className = 'h-full bg-rose-500 transition-none';
+          } else if (pct < 0.6) {
+            el.qTimerBar.className = 'h-full bg-amber-400 transition-none';
+          } else {
+            el.qTimerBar.className = 'h-full bg-sky-400 transition-none';
+          }
+
+          if (elapsedQ >= activeQuestionTimer) {
+            handleAnswer(null, true);
+          }
+        }
+
+        game.rafId = requestAnimationFrame(gameLoop);
+      }
+
+      function endGame() {
+        clearTimers();
+        game.phase = 'results';
+        el.radarShell.classList.remove('flash-correct', 'flash-wrong');
+
+        // Compute overall analytics
+        const total = game.history.length;
+        const correct = game.score;
+        const acc = total > 0 ? Math.round((correct / total) * 100) : 0;
+        const avgRt = total > 0
+          ? Math.round(game.history.reduce((sum, item) => sum + item.rt, 0) / total)
+          : 0;
+
+        const stageNames = [
+          'EASY',
+          'MEDIUM (HDG)',
+          'MEDIUM (COMPASS)',
+          'MEDIUM (FULL)',
+          'HARD (EYE VIEW)'
+        ];
+
+        el.resMaxLevel.textContent = stageNames[game.maxStageRank] || 'EASY';
+        el.resScore.textContent = String(correct);
+        el.resRatio.textContent = `${correct} / ${total}`;
+        el.resAccuracy.textContent = `${acc}%`;
+        el.resRt.textContent = total > 0 ? `${avgRt}ms` : '--';
+        el.resStreak.textContent = String(game.bestStreak);
+
+        // Update & display session Best Score
+        let isNewBest = false;
+        if (total > 0 && (!bestStats.hasRecord || correct > bestStats.score || (correct === bestStats.score && acc > bestStats.accuracy))) {
+          isNewBest = true;
+          bestStats.score = correct;
+          bestStats.total = total;
+          bestStats.accuracy = acc;
+          bestStats.hasRecord = true;
+        }
+        el.resBestScore.textContent = bestStats.hasRecord ? String(bestStats.score) : '0';
+        if (isNewBest) {
+          el.resBestMeta.textContent = `★ NEW BEST (${bestStats.accuracy}%)`;
+          el.resBestMeta.className = 'text-[11px] font-mono-tech font-bold text-amber-300';
+        } else if (bestStats.hasRecord) {
+          el.resBestMeta.textContent = `${bestStats.score}/${bestStats.total} (${bestStats.accuracy}%)`;
+          el.resBestMeta.className = 'text-[11px] font-mono-tech text-slate-500';
+        } else {
+          el.resBestMeta.textContent = 'Session Best';
+          el.resBestMeta.className = 'text-[11px] font-mono-tech text-slate-500';
+        }
+
+        // Evaluate 80% Pass Benchmark + Timed Minimum Rounds Requirement (10 for 60s, 20 for 120s)
+        const isTimedCustom = game.mode === 'custom' && settings.duration > 0;
+        const minRoundsRequired = isTimedCustom ? Math.round(settings.duration / 6) : 0;
+        const failedMinRounds = isTimedCustom && total < minRoundsRequired;
+        const passed = total > 0 && acc >= PASS_THRESHOLD && !failedMinRounds;
+        el.resPassBar.style.width = `${acc}%`;
+
+        if (passed) {
+          el.resStatusBanner.className = 'mb-5 p-3.5 sm:p-4 rounded-xl border bg-emerald-950/35 border-emerald-500/50 transition-colors';
+          el.resStatusIcon.className = 'w-10 h-10 rounded-xl flex items-center justify-center font-mono-tech text-lg font-extrabold shrink-0 bg-emerald-500/20 text-emerald-300 border border-emerald-400/60';
+          el.resStatusIcon.textContent = '✓';
+          el.resStatusTitle.className = 'text-base sm:text-lg font-extrabold tracking-wide text-emerald-400';
+          el.resStatusTitle.textContent = `PASS • ${acc}%`;
+          el.resStatusSub.textContent = `You cleared the ${PASS_THRESHOLD}% Airservices spatial reasoning benchmark!`;
+          el.resPassBar.className = 'h-full bg-emerald-400 rounded-full transition-all duration-500';
+        } else {
+          el.resStatusBanner.className = 'mb-5 p-3.5 sm:p-4 rounded-xl border bg-rose-950/35 border-rose-500/50 transition-colors';
+          el.resStatusIcon.className = 'w-10 h-10 rounded-xl flex items-center justify-center font-mono-tech text-lg font-extrabold shrink-0 bg-rose-500/20 text-rose-300 border border-rose-400/60';
+          el.resStatusIcon.textContent = '✕';
+          el.resStatusTitle.className = 'text-base sm:text-lg font-extrabold tracking-wide text-rose-400';
+
+          if (total === 0) {
+            el.resStatusTitle.textContent = 'NO ANSWERS RECORDED';
+            el.resStatusSub.textContent = isTimedCustom
+              ? `Answer at least ${minRoundsRequired} rounds and score ${PASS_THRESHOLD}%+ to pass.`
+              : `Answer questions and score at least ${PASS_THRESHOLD}% to pass.`;
+          } else if (failedMinRounds) {
+            el.resStatusTitle.textContent = `AUTO FAIL • ${total}/${minRoundsRequired} ROUNDS`;
+            el.resStatusSub.textContent = `Minimum ${minRoundsRequired} rounds required for a ${settings.duration}s test (accuracy: ${acc}%).`;
+          } else {
+            el.resStatusTitle.textContent = `FAIL • ${acc}%`;
+            el.resStatusSub.textContent = `Requires ${PASS_THRESHOLD}% accuracy to pass (${PASS_THRESHOLD - acc}% short).`;
+          }
+
+          el.resPassBar.className = 'h-full bg-rose-400 rounded-full transition-all duration-500';
+        }
+
+        // Compute Breakdown (Upward, Sideways, Inverted, and Level 3 Eye Perspective)
+        renderBucketStat('up', el.statUpText, el.statUpBar);
+        renderBucketStat('side', el.statSideText, el.statSideBar);
+        renderBucketStat('down', el.statDownText, el.statDownBar);
+        renderBucketStat('eye', el.statEyeText, el.statEyeBar);
+
+        showScreen('results');
+
+        if (total > 0) {
+          window.ATCScore.offer({
+            gameId: 'spatial',
+            score: (correct / total) * 100,
+            rawScore: `${correct}/${total}`,
+            notes: `Reached ${stageNames[game.maxStageRank] || 'EASY'}${failedMinRounds ? ' · below minimum rounds' : ''}`
+          });
+        }
+      }
+
+      function renderBucketStat(bucketKey, textEl, barEl) {
+        const items = game.history.filter(h => h.bucket === bucketKey);
+        if (items.length === 0) {
+          textEl.textContent = 'No samples';
+          barEl.style.width = '0%';
+          return;
+        }
+        const correctCount = items.filter(h => h.correct).length;
+        const acc = Math.round((correctCount / items.length) * 100);
+        const avgRt = Math.round(items.reduce((s, h) => s + h.rt, 0) / items.length);
+
+        textEl.textContent = `${acc}% (${correctCount}/${items.length}) • ${avgRt}ms`;
+        barEl.style.width = `${acc}%`;
+      }
+
+      /* =====================================================================
+         8. UI EVENT LISTENERS & KEYBOARD SHORTCUTS
+         ===================================================================== */
+      // Segmented settings buttons
+      document.querySelectorAll('[data-setting]').forEach(group => {
+        const key = group.getAttribute('data-setting');
+        group.querySelectorAll('.seg-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            group.querySelectorAll('.seg-btn').forEach(b => b.setAttribute('data-active', 'false'));
+            btn.setAttribute('data-active', 'true');
+            const val = btn.getAttribute('data-value');
+            settings[key] = (key === 'duration' || key === 'questionTimer') ? Number(val) : val;
+          });
+        });
+      });
+
+      // Sound toggle
+      el.btnSound.addEventListener('click', () => {
+        settings.sound = !settings.sound;
+        el.soundIcon.textContent = settings.sound ? '🔊' : '🔇';
+        el.soundLabel.textContent = settings.sound ? 'SFX ON' : 'SFX OFF';
+      });
+
+      // Fullscreen toggle
+      el.btnFullscreen.addEventListener('click', async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch (err) {
+          // Gracefully ignore if fullscreen is blocked by embedded preview frame
+        }
+      });
+
+      document.addEventListener('fullscreenchange', () => {
+        const isFs = Boolean(document.fullscreenElement);
+        el.fsLabel.textContent = isFs ? 'EXIT FULL' : 'FULLSCREEN';
+        setTimeout(resizeCanvas, 80);
+      });
+
+      // Navigation & Gameplay Buttons
+      el.btnStart.addEventListener('click', () => startGame('custom'));
+      el.btnTest.addEventListener('click', () => startGame('test'));
+      el.btnRestart.addEventListener('click', () => startGame(game.mode));
+      el.btnFinish.addEventListener('click', () => {
+        if (game.phase === 'playing') endGame();
+      });
+      el.btnSettings.addEventListener('click', () => {
+        clearTimers();
+        game.phase = 'start';
+        showScreen('start');
+      });
+      el.btnAbort.addEventListener('click', () => {
+        clearTimers();
+        game.phase = 'start';
+        showScreen('start');
+      });
+
+      el.btnTrue.addEventListener('click', () => handleAnswer(true));
+      el.btnFalse.addEventListener('click', () => handleAnswer(false));
+
+      // Fast Keyboard Shortcuts
+      function pulseButton(btnEl) {
+        btnEl.classList.add('key-pressed');
+        setTimeout(() => btnEl.classList.remove('key-pressed'), 110);
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+
+        if (game.phase === 'playing') {
+          if (e.key === 't' || e.key === 'T' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            pulseButton(el.btnTrue);
+            handleAnswer(true);
+          } else if (e.key === 'f' || e.key === 'F' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            pulseButton(el.btnFalse);
+            handleAnswer(false);
+          }
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          startGame(game.phase === 'results' ? game.mode : 'custom');
+        }
+      });
+
+      // Responsive canvas resize handling
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
+    })();
+  </script>
+<!-- ==================== ATC SCORE SYNC (paste just before </body>) ==================== -->
+<!-- At game over, call (saves automatically): window.ATCScore.offer({ gameId: 'spatial', score: 87.5, rawScore: '28/32', duration: '05:10', notes: 'Full test' }) -->
+<!-- gameId must be one of: behavioural | relationships | radar | accuracy | coded | spatial | diffdash -->
+<style>
+  #atc-score-panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0d1526; color: #e2e8f0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
+  #atc-score-panel * { box-sizing: border-box; }
+  #atc-score-panel [hidden] { display: none !important; }
+  #atc-score-panel .atc-title { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399; }
+  #atc-score-panel .atc-summary { margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #fff; }
+  #atc-score-panel .atc-summary span { font-size: 13px; font-weight: 500; color: #94a3b8; margin-left: 6px; }
+  #atc-score-panel label { display: block; margin-bottom: 4px; font-size: 12px; color: #cbd5e1; }
+  #atc-score-panel input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #67e8f9; font: 600 14px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+  #atc-score-panel input:focus { outline: none; border-color: #06b6d4; }
+  #atc-score-panel .atc-actions { display: flex; gap: 8px; margin-top: 12px; }
+  #atc-score-panel button { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: transparent; color: #cbd5e1; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+  #atc-score-panel button.atc-primary { border-color: #10b981; background: #10b981; color: #022c22; }
+  #atc-score-panel button:disabled { opacity: 0.6; cursor: default; }
+  #atc-score-panel .atc-status { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
+  #atc-score-panel .atc-status.atc-error { color: #fca5a5; }
+  #atc-score-panel .atc-status.atc-ok { color: #6ee7b7; }
+</style>
+<script>
+  (function () {
+    const SCORES_API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+    const CALLSIGN_KEY = 'atc_callsign';
+
+    function readCallsign() {
+      try { return JSON.parse(window.localStorage.getItem(CALLSIGN_KEY) || '""'); } catch (e) { return ''; }
+    }
+
+    function writeCallsign(value) {
+      try { window.localStorage.setItem(CALLSIGN_KEY, JSON.stringify(value)); } catch (e) {}
+    }
+
+    function sanitizeCallsign(value) {
+      return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    // Saves the result as soon as the game ends. The player never types or changes the score;
+    // they are only asked for a callsign the first time, if this browser doesn't know one yet.
+    function offer(result) {
+      if (!/^https?:\/\//.test(SCORES_API_URL)) {
+        console.warn('ATCScore: SCORES_API_URL is not set, so this score was not saved.');
+        return;
+      }
+      const score = Math.round(Math.max(0, Math.min(100, Number(result.score) || 0)) * 10) / 10;
+
+      const old = document.getElementById('atc-score-panel');
+      if (old) old.remove();
+
+      const panel = el('div');
+      panel.id = 'atc-score-panel';
+      panel.setAttribute('role', 'status');
+      panel.setAttribute('aria-label', 'Leaderboard save');
+
+      const summary = el('p', 'atc-summary', score + '%');
+      if (result.rawScore) summary.appendChild(el('span', '', String(result.rawScore)));
+      const status = el('p', 'atc-status');
+      status.setAttribute('aria-live', 'polite');
+      const actions = el('div', 'atc-actions');
+      const saveBtn = el('button', 'atc-primary', 'Save');
+      saveBtn.type = 'button';
+      actions.append(saveBtn);
+
+      let input = null;
+      const known = sanitizeCallsign(readCallsign());
+      panel.append(el('p', 'atc-title', 'Leaderboard'), summary);
+      if (known.length < 2) {
+        const label = el('label', '', 'Your Callsign (asked once)');
+        label.htmlFor = 'atc-score-callsign';
+        input = el('input');
+        input.id = 'atc-score-callsign';
+        input.maxLength = 16;
+        input.autocomplete = 'off';
+        input.placeholder = 'e.g. QFA-12';
+        panel.append(label, input, actions);
+      } else {
+        actions.hidden = true;
+        panel.append(actions);
+      }
+      panel.append(status);
+      document.body.appendChild(panel);
+
+      function setStatus(text, tone) {
+        status.textContent = text;
+        status.className = 'atc-status' + (tone ? ' atc-' + tone : '');
+      }
+
+      let saving = false;
+      async function save() {
+        if (saving) return;
+        const callsign = input ? sanitizeCallsign(input.value) : known;
+        if (callsign.length < 2) {
+          setStatus('Callsign must be 2-16 letters, numbers or hyphens.', 'error');
+          if (input) input.focus();
+          return;
+        }
+        writeCallsign(callsign);
+        saving = true;
+        saveBtn.disabled = true;
+        if (input) input.disabled = true;
+        setStatus('Saving for ' + callsign + '...');
+        try {
+          // No Content-Type header: keeps this a "simple" request so Apps Script needs no CORS preflight.
+          const res = await fetch(SCORES_API_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              callsign: callsign,
+              gameId: result.gameId,
+              score: score,
+              rawScore: result.rawScore || '',
+              duration: result.duration || '',
+              notes: result.notes || '',
+              playerKey: window.atcPlayerKey(),
+              source: 'auto'
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Save failed');
+          actions.hidden = true;
+          setStatus('Saved for ' + callsign + '.', 'ok');
+          setTimeout(() => panel.remove(), 3000);
+        } catch (err) {
+          console.error('ATCScore save failed:', err);
+          setStatus('Could not save: ' + err.message, 'error');
+          saveBtn.textContent = 'Try again';
+          saveBtn.disabled = false;
+          actions.hidden = false;
+          if (input) input.disabled = false;
+        } finally {
+          saving = false;
+        }
+      }
+
+      if (input) {
+        // Keep typing in the callsign box from triggering the game's keyboard shortcuts.
+        ['keydown', 'keyup', 'keypress'].forEach(type => {
+          input.addEventListener(type, (e) => {
+            e.stopPropagation();
+            if (type === 'keydown' && e.key === 'Enter') save();
+          });
+        });
+        input.addEventListener('input', () => { input.value = sanitizeCallsign(input.value); });
+        setTimeout(() => input.focus(), 50);
+      }
+      saveBtn.addEventListener('click', save);
+      if (!input) save();
+    }
+
+    window.ATCScore = { offer: offer };
+  })();
+</script>
+<!-- ==================== END ATC SCORE SYNC ==================== -->
+</body>
+</html>

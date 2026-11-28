@@ -1,0 +1,3565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // ATC player key: a random id kept in this browser and sent with every save,
+  // so the sheet owner can see which saves came from the same browser.
+  window.atcPlayerKey = function () {
+    var KEY = 'atc_player_key';
+    try {
+      var k = window.localStorage.getItem(KEY);
+      if (!k || !/^[a-f0-9]{32}$/.test(k)) {
+        var a = new Uint8Array(16);
+        window.crypto.getRandomValues(a);
+        k = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        window.localStorage.setItem(KEY, k);
+      }
+      return k;
+    } catch (e) { return ''; }
+  };
+</script>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radar Simulation — ATC Aptitude Practice</title>
+
+  <!-- Google Fonts: Space Grotesk (headings), Inter (body), JetBrains Mono (HUD/numbers) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* =========================================================================
+       Design Tokens & Base Reset
+       ========================================================================= */
+    :root {
+      --navy-900: #0c1b33;
+      --navy-800: #13284a;
+      --navy-700: #1d3a68;
+      --bg-page: #f3f6fa;
+      --bg-card: #ffffff;
+      --bg-subtle: #eaf0f7;
+      --border-light: #d6e0ec;
+      --border-strong: #b8c7db;
+
+      --text-primary: #0f1f36;
+      --text-secondary: #4a5d78;
+      --text-muted: #6c7f99;
+
+      --accent-blue: #1e6fe8;
+      --accent-blue-hover: #155bc4;
+      --accent-blue-soft: #e8f1fd;
+
+      --radar-bg: #08121e;
+      --radar-border: #1b314a;
+
+      --success: #15803d;
+      --success-bg: #e7f7ee;
+      --danger: #dc2626;
+      --danger-bg: #fdecec;
+      --warning: #b45309;
+      --warning-bg: #fef4e6;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 3px rgba(12, 27, 51, 0.06), 0 1px 2px rgba(12, 27, 51, 0.04);
+      --shadow-md: 0 8px 24px rgba(12, 27, 51, 0.08);
+      --shadow-lg: 0 16px 40px rgba(8, 18, 30, 0.25);
+
+      --font-heading: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4 {
+      font-family: var(--font-heading);
+      margin: 0;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    p {
+      margin: 0;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: inherit;
+    }
+
+    button:focus-visible {
+      outline: 3px solid rgba(30, 111, 232, 0.45);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =========================================================================
+       Top Navy Bar
+       ========================================================================= */
+    .top-bar {
+      background: var(--navy-900);
+      color: #ffffff;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .top-bar-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-family: var(--font-heading);
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-sub {
+      font-size: 11.5px;
+      color: #9bb4d4;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .top-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+       Buttons
+       ========================================================================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+      font-size: 14.5px;
+      line-height: 1.2;
+      transition: background-color 0.15s ease, border-color 0.15s ease,
+        transform 0.1s ease, box-shadow 0.15s ease;
+      min-height: 42px;
+      text-decoration: none;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(30, 111, 232, 0.28);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-blue-hover);
+    }
+
+    .btn-secondary {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-subtle);
+      border-color: #9ab0cc;
+    }
+
+    .btn-nav {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 8px 14px;
+      min-height: 36px;
+      font-size: 13.5px;
+    }
+
+    .btn-nav:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .btn-nav-danger {
+      background: rgba(220, 38, 38, 0.2);
+      color: #fecaca;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      padding: 8px 14px;
+      min-height: 36px;
+      font-size: 13.5px;
+    }
+
+    .btn-nav-danger:hover {
+      background: rgba(220, 38, 38, 0.35);
+      color: #ffffff;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* =========================================================================
+       Page Container
+       ========================================================================= */
+    .main-container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 24px 16px 40px;
+      width: 100%;
+    }
+
+    .screen {
+      width: 100%;
+    }
+
+    /* =========================================================================
+       Home Menu Screen
+       ========================================================================= */
+    .menu-wrapper {
+      max-width: 880px;
+      margin: 0 auto;
+    }
+
+    .menu-hero {
+      margin-bottom: 24px;
+    }
+
+    .menu-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .menu-hero h1 {
+      font-size: clamp(28px, 4.5vw, 38px);
+      line-height: 1.15;
+      margin-bottom: 10px;
+    }
+
+    .menu-hero p {
+      font-size: 15.5px;
+      color: var(--text-secondary);
+      max-width: 680px;
+    }
+
+    .menu-top-actions {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      margin-bottom: 24px;
+      align-items: stretch;
+    }
+
+    .featured-card {
+      background: linear-gradient(135deg, var(--navy-900) 0%, var(--navy-700) 100%);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      text-align: left;
+      box-shadow: var(--shadow-md);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      width: 100%;
+    }
+
+    .featured-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(12, 27, 51, 0.22);
+    }
+
+    .featured-card-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .featured-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #7dd3fc;
+    }
+
+    .featured-title {
+      font-family: var(--font-heading);
+      font-size: 22px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .featured-desc {
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+
+    .featured-card-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .best-pill {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+
+    .best-pill.has-score {
+      background: rgba(56, 189, 248, 0.22);
+      color: #e0f2fe;
+      border: 1px solid rgba(125, 211, 252, 0.35);
+    }
+
+    .play-arrow {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #7dd3fc;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .instructions-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 6px;
+      text-align: left;
+      box-shadow: var(--shadow-sm);
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+      min-width: 210px;
+    }
+
+    .instructions-card:hover {
+      background: #fafcff;
+      border-color: var(--accent-blue);
+      transform: translateY(-2px);
+    }
+
+    .instructions-card-title {
+      font-family: var(--font-heading);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .instructions-card-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .section-label {
+      font-family: var(--font-heading);
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .levels-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .level-tile {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      text-align: left;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+      width: 100%;
+    }
+
+    .level-tile:hover {
+      border-color: var(--accent-blue);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .level-tile-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .level-tile-title {
+      font-family: var(--font-heading);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .level-badge {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      color: var(--navy-800);
+    }
+
+    .level-tile-desc {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .level-tile-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--bg-subtle);
+    }
+
+    .tile-best {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .tile-best.has-score {
+      color: var(--accent-blue);
+    }
+
+    .tile-cta {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--navy-800);
+    }
+
+    /* =========================================================================
+       Instructions Screen
+       ========================================================================= */
+    .instructions-wrapper {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .instructions-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    .inst-header {
+      padding: 20px 24px 16px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .inst-step-label {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--accent-blue);
+      background: var(--accent-blue-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .inst-body {
+      padding: 24px;
+    }
+
+    .inst-diagram {
+      width: 100%;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--radar-border);
+      background: var(--radar-bg);
+      margin-bottom: 20px;
+    }
+
+    .inst-diagram svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .inst-title {
+      font-size: 22px;
+      margin-bottom: 10px;
+    }
+
+    .inst-text {
+      color: var(--text-secondary);
+      font-size: 15px;
+      line-height: 1.65;
+    }
+
+    .inst-text p + p {
+      margin-top: 10px;
+    }
+
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      padding: 1px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      border-bottom-width: 2px;
+      background: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--navy-900);
+      vertical-align: baseline;
+    }
+
+    .inst-footer {
+      padding: 16px 24px 20px;
+      border-top: 1px solid var(--border-light);
+      background: #fafcff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .inst-dots {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .inst-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--border-strong);
+      padding: 0;
+      transition: background-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .inst-dot.active {
+      background: var(--accent-blue);
+      transform: scale(1.25);
+    }
+
+    .inst-nav-btns {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* =========================================================================
+       Game Screen
+       ========================================================================= */
+    .game-wrapper {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .hud-bar {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 12px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .hud-metrics {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .hud-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .hud-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .hud-value {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--navy-900);
+      line-height: 1.15;
+    }
+
+    .hud-hints {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      flex-wrap: wrap;
+    }
+
+    .btn-clear-zero {
+      background: var(--bg-subtle);
+      color: var(--navy-800);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-clear-zero:hover {
+      background: var(--accent-blue-soft);
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+
+    /* Radar Panel */
+    .radar-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1000 / 560;
+      background: var(--radar-bg);
+      border-radius: var(--radius-lg);
+      border: 2px solid var(--radar-border);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    #radarCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* Floating Round Summary Overlay */
+    .round-summary-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      padding: 16px;
+      z-index: 10;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .round-summary-overlay.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .round-summary-card {
+      background: rgba(11, 24, 41, 0.94);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      border-radius: var(--radius-md);
+      padding: 16px 22px;
+      color: #f8fafc;
+      min-width: 260px;
+      max-width: 380px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(6px);
+    }
+
+    .rs-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .rs-title {
+      font-family: var(--font-heading);
+      font-size: 15px;
+      font-weight: 700;
+      color: #cbd5e1;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .rs-delta {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .rs-delta.pos { color: #4ade80; }
+    .rs-delta.neg { color: #f87171; }
+    .rs-delta.zero { color: #94a3b8; }
+
+    .rs-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 13.5px;
+    }
+
+    .rs-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: #cbd5e1;
+    }
+
+    .rs-row .mono {
+      font-weight: 600;
+    }
+
+    .rs-row.good .mono { color: #4ade80; }
+    .rs-row.bad .mono { color: #f87171; }
+    .rs-row.bonus .mono { color: #38bdf8; }
+
+    /* Level Transition Overlay */
+    .level-transition-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 18, 30, 0.92);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      z-index: 20;
+      color: #ffffff;
+    }
+
+    .lt-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      margin-bottom: 8px;
+    }
+
+    .lt-title {
+      font-family: var(--font-heading);
+      font-size: clamp(28px, 5vw, 42px);
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+
+    .lt-desc {
+      font-size: 15px;
+      color: #cbd5e1;
+      max-width: 420px;
+    }
+
+    /* Radar Status Toast (e.g., 0 All Clear) */
+    .radar-toast {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      background: rgba(15, 31, 54, 0.9);
+      border: 1px solid rgba(125, 211, 252, 0.4);
+      color: #e0f2fe;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 8;
+      white-space: nowrap;
+    }
+
+    .radar-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Arithmetic Bar (Levels 3 & 4) */
+    .arithmetic-bar {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .arith-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .arith-prompt-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .arith-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    .arith-question {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--navy-900);
+      min-height: 28px;
+      display: flex;
+      align-items: center;
+    }
+
+    .arith-question.waiting {
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .arith-feedback {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 700;
+      min-height: 20px;
+    }
+
+    .arith-feedback.correct { color: var(--success); }
+    .arith-feedback.wrong { color: var(--danger); }
+
+    .arith-options {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .arith-opt {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: #f8fafc;
+      transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+      min-height: 44px;
+    }
+
+    .arith-opt:hover:not(:disabled) {
+      border-color: var(--accent-blue);
+      background: var(--accent-blue-soft);
+    }
+
+    .arith-opt:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .arith-opt.correct {
+      background: var(--success-bg);
+      border-color: var(--success);
+      color: var(--success);
+      opacity: 1;
+    }
+
+    .arith-opt.wrong {
+      background: var(--danger-bg);
+      border-color: var(--danger);
+      color: var(--danger);
+      opacity: 1;
+    }
+
+    .arith-opt.reveal-correct {
+      border-color: var(--success);
+      box-shadow: inset 0 0 0 1px var(--success);
+      opacity: 1;
+    }
+
+    .arith-key {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      background: var(--navy-900);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .arith-val {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--navy-900);
+    }
+
+    .arith-opt.correct .arith-val { color: var(--success); }
+    .arith-opt.wrong .arith-val { color: var(--danger); }
+
+    .arith-timer-track {
+      width: 100%;
+      height: 5px;
+      background: var(--bg-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .arith-timer-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent-blue);
+      border-radius: 999px;
+      transition: background-color 0.2s ease;
+    }
+
+    .arith-timer-fill.urgent {
+      background: var(--danger);
+    }
+
+    /* =========================================================================
+       Results Screen
+       ========================================================================= */
+    .results-wrapper {
+      max-width: 880px;
+      margin: 0 auto;
+    }
+
+    .results-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 26px 28px;
+      box-shadow: var(--shadow-md);
+    }
+
+    .results-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .results-head h1 {
+      font-size: clamp(24px, 4vw, 32px);
+      line-height: 1.2;
+    }
+
+    .results-note {
+      margin-top: 8px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--warning-bg);
+      border: 1px solid #f5d09b;
+      color: var(--warning);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .best-banner {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      background: var(--bg-subtle);
+      color: var(--navy-800);
+      font-family: var(--font-mono);
+    }
+
+    .best-banner.new-best {
+      background: var(--success-bg);
+      color: var(--success);
+      border: 1px solid #a7e3be;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+      margin-bottom: 24px;
+    }
+
+    .stat-tile {
+      background: #f8fafd;
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-tile.highlight {
+      background: var(--navy-900);
+      border-color: var(--navy-900);
+      color: #ffffff;
+    }
+
+    .stat-tile.highlight .stat-label {
+      color: #9bb4d4;
+    }
+
+    .stat-tile.highlight .stat-value {
+      color: #ffffff;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--navy-900);
+      line-height: 1.2;
+    }
+
+    .stat-sub {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .stat-tile.highlight .stat-sub {
+      color: #7dd3fc;
+    }
+
+    /* All Levels Breakdown Table */
+    .breakdown-section {
+      margin-top: 8px;
+      margin-bottom: 24px;
+    }
+
+    .breakdown-section h2 {
+      font-size: 17px;
+      margin-bottom: 10px;
+    }
+
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+    }
+
+    .results-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      min-width: 540px;
+    }
+
+    .results-table th,
+    .results-table td {
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .results-table th {
+      background: var(--bg-subtle);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+    }
+
+    .results-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .results-table td.num,
+    .results-table th.num {
+      text-align: right;
+      font-family: var(--font-mono);
+    }
+
+    .results-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+    }
+
+    /* =========================================================================
+       Responsive Breakpoints (Down to Phone Width, 16px side margins)
+       ========================================================================= */
+    @media (max-width: 768px) {
+      .menu-top-actions {
+        grid-template-columns: 1fr;
+      }
+
+      .featured-card {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .featured-card-right {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+      }
+
+      .instructions-card {
+        width: 100%;
+      }
+
+      .levels-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .arith-options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 520px) {
+      .main-container {
+        padding: 16px 16px 32px;
+      }
+
+      .brand-sub {
+        display: none;
+      }
+
+      .hud-bar {
+        padding: 10px 14px;
+      }
+
+      .hud-metrics {
+        gap: 16px;
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .hud-value {
+        font-size: 18px;
+      }
+
+      .hud-hints {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .results-card {
+        padding: 20px 16px;
+      }
+
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .results-actions .btn,
+      .inst-nav-btns .btn {
+        width: 100%;
+      }
+
+      .inst-body {
+        padding: 18px 16px;
+      }
+
+      .inst-header,
+      .inst-footer {
+        padding: 14px 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- =========================================================================
+       Top Navy Header
+       ========================================================================= -->
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="#38bdf8" stroke-width="1.6" stroke-opacity="0.7" />
+            <circle cx="12" cy="12" r="4.5" stroke="#38bdf8" stroke-width="1.4" stroke-opacity="0.5" />
+            <line x1="12" y1="12" x2="18.5" y2="6.5" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round" />
+            <circle cx="12" cy="12" r="1.8" fill="#38bdf8" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">Radar Simulation</span>
+          <span class="brand-sub">ATC Aptitude Practice</span>
+        </div>
+      </div>
+      <div class="top-bar-actions" id="topBarActions">
+        <!-- Populated dynamically per screen -->
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- =======================================================================
+         SCREEN 1: HOME MENU
+         ======================================================================= -->
+    <section id="screenMenu" class="screen">
+      <div class="menu-wrapper">
+        <div class="menu-hero">
+          <div class="menu-eyebrow">Air-Traffic Control Aptitude</div>
+          <h1>Radar Simulation</h1>
+          <p>
+            Monitor incoming aircraft across a simulated radar sector, detect
+            collision courses early, and remove the minimum number of aircraft
+            needed to keep the airspace safe.
+          </p>
+        </div>
+
+        <div class="menu-top-actions">
+          <button type="button" class="featured-card" id="btnPlayAll">
+            <div class="featured-card-left">
+              <span class="featured-tag">Full Assessment</span>
+              <span class="featured-title">Play all levels</span>
+              <span class="featured-desc">Levels 1 to 4 &middot; 40 rounds</span>
+            </div>
+            <div class="featured-card-right">
+              <span class="best-pill" id="best-all">No best yet</span>
+              <span class="play-arrow">Start &rarr;</span>
+            </div>
+          </button>
+
+          <button type="button" class="instructions-card" id="btnInstructions">
+            <span class="instructions-card-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12.01" y2="8" />
+              </svg>
+              Instructions
+            </span>
+            <span class="instructions-card-sub">
+              Rules, controls, scoring &amp; illustrated examples
+            </span>
+          </button>
+        </div>
+
+        <div class="section-label">Practice by level</div>
+        <div class="levels-grid">
+          <button type="button" class="level-tile" data-level="1">
+            <div>
+              <div class="level-tile-head">
+                <span class="level-tile-title">Play Level 1</span>
+                <span class="level-badge">10 rounds</span>
+              </div>
+              <p class="level-tile-desc">4 aircraft &middot; 0–1 collision pairs &middot; steady speed</p>
+            </div>
+            <div class="level-tile-foot">
+              <span class="tile-best" id="best-1">No best yet</span>
+              <span class="tile-cta">Start Level 1 &rarr;</span>
+            </div>
+          </button>
+
+          <button type="button" class="level-tile" data-level="2">
+            <div>
+              <div class="level-tile-head">
+                <span class="level-tile-title">Play Level 2</span>
+                <span class="level-badge">10 rounds</span>
+              </div>
+              <p class="level-tile-desc">5 aircraft &middot; 1–2 collision pairs &middot; faster traffic</p>
+            </div>
+            <div class="level-tile-foot">
+              <span class="tile-best" id="best-2">No best yet</span>
+              <span class="tile-cta">Start Level 2 &rarr;</span>
+            </div>
+          </button>
+
+          <button type="button" class="level-tile" data-level="3">
+            <div>
+              <div class="level-tile-head">
+                <span class="level-tile-title">Play Level 3</span>
+                <span class="level-badge">10 rounds</span>
+              </div>
+              <p class="level-tile-desc">6 aircraft + arithmetic &middot; 1–2 collision pairs</p>
+            </div>
+            <div class="level-tile-foot">
+              <span class="tile-best" id="best-3">No best yet</span>
+              <span class="tile-cta">Start Level 3 &rarr;</span>
+            </div>
+          </button>
+
+          <button type="button" class="level-tile" data-level="4">
+            <div>
+              <div class="level-tile-head">
+                <span class="level-tile-title">Play Level 4</span>
+                <span class="level-badge">10 rounds</span>
+              </div>
+              <p class="level-tile-desc">7 aircraft + fast arithmetic &middot; 2–3 collision pairs</p>
+            </div>
+            <div class="level-tile-foot">
+              <span class="tile-best" id="best-4">No best yet</span>
+              <span class="tile-cta">Start Level 4 &rarr;</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         SCREEN 2: INSTRUCTIONS
+         ======================================================================= -->
+    <section id="screenInstructions" class="screen hidden">
+      <div class="instructions-wrapper">
+        <div class="instructions-panel">
+          <div class="inst-header">
+            <h2>How to Play</h2>
+            <span class="inst-step-label" id="instStepLabel">Page 1 of 5</span>
+          </div>
+
+          <div class="inst-body">
+            <div class="inst-diagram" id="instDiagram"></div>
+            <h3 class="inst-title" id="instTitle"></h3>
+            <div class="inst-text" id="instText"></div>
+          </div>
+
+          <div class="inst-footer">
+            <div class="inst-dots" id="instDots" aria-label="Instruction pages"></div>
+            <div class="inst-nav-btns" id="instNavBtns"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         SCREEN 3: GAME
+         ======================================================================= -->
+    <section id="screenGame" class="screen hidden">
+      <div class="game-wrapper">
+        <!-- HUD Bar -->
+        <div class="hud-bar">
+          <div class="hud-metrics">
+            <div class="hud-item">
+              <span class="hud-label">Level</span>
+              <span class="hud-value" id="hudLevel">1</span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label">Round</span>
+              <span class="hud-value" id="hudRound">1/10</span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label">Score</span>
+              <span class="hud-value" id="hudScore">0</span>
+            </div>
+          </div>
+
+          <div class="hud-hints">
+            <span>Remove: <span class="kbd">1</span>–<span class="kbd">9</span> or tap aircraft</span>
+            <button type="button" class="btn-clear-zero" id="btnZeroClear" title="Press 0 when no collision will occur">
+              <span class="kbd">0</span> No collision
+            </button>
+          </div>
+        </div>
+
+        <!-- Dark Radar Stage -->
+        <div class="radar-stage" id="radarStage">
+          <canvas id="radarCanvas"></canvas>
+
+          <!-- Transient status pill -->
+          <div class="radar-toast" id="radarToast" role="status" aria-live="polite"></div>
+
+          <!-- Floating End-of-Round Summary -->
+          <div class="round-summary-overlay" id="roundSummaryOverlay" aria-live="polite">
+            <div class="round-summary-card" id="roundSummaryCard"></div>
+          </div>
+
+          <!-- Level Transition Overlay (All Levels mode) -->
+          <div class="level-transition-overlay hidden" id="levelTransitionOverlay">
+            <span class="lt-eyebrow" id="ltEyebrow">Next Sector</span>
+            <h2 class="lt-title" id="ltTitle">Level 2</h2>
+            <p class="lt-desc" id="ltDesc">5 aircraft &middot; 1–2 collision pairs</p>
+          </div>
+        </div>
+
+        <!-- Arithmetic Bar (shown on Levels 3 & 4) -->
+        <div class="arithmetic-bar hidden" id="arithmeticBar">
+          <div class="arith-top">
+            <div class="arith-prompt-wrap">
+              <span class="arith-label">Arithmetic</span>
+              <div class="arith-question waiting" id="arithQuestion">
+                Next question incoming&hellip;
+              </div>
+            </div>
+            <div class="arith-feedback" id="arithFeedback"></div>
+          </div>
+
+          <div class="arith-options" id="arithOptions">
+            <button type="button" class="arith-opt" data-idx="0" disabled>
+              <span class="arith-key">A</span>
+              <span class="arith-val">&mdash;</span>
+            </button>
+            <button type="button" class="arith-opt" data-idx="1" disabled>
+              <span class="arith-key">S</span>
+              <span class="arith-val">&mdash;</span>
+            </button>
+            <button type="button" class="arith-opt" data-idx="2" disabled>
+              <span class="arith-key">D</span>
+              <span class="arith-val">&mdash;</span>
+            </button>
+            <button type="button" class="arith-opt" data-idx="3" disabled>
+              <span class="arith-key">F</span>
+              <span class="arith-val">&mdash;</span>
+            </button>
+          </div>
+
+          <div class="arith-timer-track">
+            <div class="arith-timer-fill" id="arithTimerFill"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         SCREEN 4: RESULTS
+         ======================================================================= -->
+    <section id="screenResults" class="screen hidden">
+      <div class="results-wrapper">
+        <div class="results-card">
+          <div class="results-head">
+            <div>
+              <h1 id="resultsTitle">Level 1 results</h1>
+              <div class="results-note hidden" id="resultsEarlyNote"></div>
+            </div>
+            <div class="best-banner hidden" id="resultsBestBanner"></div>
+          </div>
+
+          <div class="stats-grid" id="resultsStatsGrid"></div>
+
+          <div class="breakdown-section hidden" id="resultsBreakdownSection">
+            <h2>Level breakdown</h2>
+            <div class="table-scroll">
+              <table class="results-table">
+                <thead>
+                  <tr>
+                    <th>Level</th>
+                    <th class="num">Score</th>
+                    <th class="num">Rounds</th>
+                    <th class="num">Prevented</th>
+                    <th class="num">Missed</th>
+                    <th class="num">Wasted</th>
+                    <th class="num">Arithmetic</th>
+                  </tr>
+                </thead>
+                <tbody id="resultsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="results-actions">
+            <button type="button" class="btn btn-primary" id="btnPlayAgain">Play again</button>
+            <button type="button" class="btn btn-secondary" id="btnResultsMenu">Back to menu</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =======================================================================
+         1. Configuration & Constants
+         ======================================================================= */
+      const LOGICAL_W = 1000;
+      const LOGICAL_H = 560;
+      const PLANE_RADIUS = 23;
+      const COLLISION_DIST = 46; // centres closer than 46 px
+      const SAFE_NON_COLLISION_DIST = 60; // every non-colliding pair stays >= 60 px apart
+      const ROUNDS_PER_LEVEL = 10;
+      const ROUND_PAUSE_SEC = 1.15;
+      const LEVEL_TRANSITION_SEC = 1.85;
+      const FADE_DURATION_SEC = 0.32;
+
+      const LEVELS = {
+        1: {
+          level: 1,
+          aircraft: 4,
+          pairsChoices: [0, 1, 1, 1],
+          minSpeed: 80,
+          maxSpeed: 110,
+          arithmetic: null,
+          summary: "4 aircraft · 0–1 collision pairs",
+        },
+        2: {
+          level: 2,
+          aircraft: 5,
+          pairsChoices: [1, 1, 2],
+          minSpeed: 90,
+          maxSpeed: 120,
+          arithmetic: null,
+          summary: "5 aircraft · 1–2 collision pairs",
+        },
+        3: {
+          level: 3,
+          aircraft: 6,
+          pairsChoices: [1, 1, 2],
+          minSpeed: 90,
+          maxSpeed: 120,
+          arithmetic: { interval: 5.5, visible: 3.5 },
+          summary: "6 aircraft + arithmetic · 1–2 collision pairs",
+        },
+        4: {
+          level: 4,
+          aircraft: 7,
+          pairsChoices: [2, 2, 3],
+          minSpeed: 100,
+          maxSpeed: 135,
+          arithmetic: { interval: 4.2, visible: 3.0 },
+          summary: "7 aircraft + fast arithmetic · 2–3 collision pairs",
+        },
+      };
+
+      const SCORE_RULES = {
+        PREVENTED: 15,
+        MISSED: -10,
+        WASTED: -5,
+        CLEAN_BONUS: 10,
+        ARITH_CORRECT: 5,
+        ARITH_WRONG: -2,
+      };
+
+      const STORAGE_PREFIX = "radar_sim_best_v1_";
+      const REDUCED_MOTION =
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      /* =======================================================================
+         2. Safe localStorage Helpers
+         ======================================================================= */
+      function getBestScore(modeKey) {
+        try {
+          const raw = window.localStorage.getItem(STORAGE_PREFIX + modeKey);
+          if (raw === null) return null;
+          const val = Number(raw);
+          return Number.isFinite(val) ? val : null;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function saveBestScore(modeKey, score) {
+        try {
+          window.localStorage.setItem(STORAGE_PREFIX + modeKey, String(score));
+          return true;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      /* =======================================================================
+         3. Analytic Geometry & Fair Round Generator
+         ======================================================================= */
+      function rand(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function randInt(min, max) {
+        return Math.floor(rand(min, max + 1));
+      }
+
+      function shuffleArray(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = copy[i];
+          copy[i] = copy[j];
+          copy[j] = tmp;
+        }
+        return copy;
+      }
+
+      // Edges: 0 = top, 1 = right, 2 = bottom, 3 = left
+      function randomPointOnEdge(edge) {
+        const margin = 36;
+        switch (edge) {
+          case 0:
+            return { x: rand(margin, LOGICAL_W - margin), y: 0 };
+          case 1:
+            return { x: LOGICAL_W, y: rand(margin, LOGICAL_H - margin) };
+          case 2:
+            return { x: rand(margin, LOGICAL_W - margin), y: LOGICAL_H };
+          case 3:
+          default:
+            return { x: 0, y: rand(margin, LOGICAL_H - margin) };
+        }
+      }
+
+      // Cast a ray from (sx, sy) along unit direction (dx, dy) to find exact exit edge point
+      function findRayExit(sx, sy, dx, dy) {
+        let bestT = Infinity;
+        let ex = sx;
+        let ey = sy;
+
+        const candidates = [];
+        if (Math.abs(dx) > 1e-9) {
+          const tLeft = (0 - sx) / dx;
+          if (tLeft > 1e-4) candidates.push({ t: tLeft, x: 0, y: sy + dy * tLeft });
+          const tRight = (LOGICAL_W - sx) / dx;
+          if (tRight > 1e-4) candidates.push({ t: tRight, x: LOGICAL_W, y: sy + dy * tRight });
+        }
+        if (Math.abs(dy) > 1e-9) {
+          const tTop = (0 - sy) / dy;
+          if (tTop > 1e-4) candidates.push({ t: tTop, x: sx + dx * tTop, y: 0 });
+          const tBottom = (LOGICAL_H - sy) / dy;
+          if (tBottom > 1e-4) candidates.push({ t: tBottom, x: sx + dx * tBottom, y: LOGICAL_H });
+        }
+
+        for (let i = 0; i < candidates.length; i++) {
+          const c = candidates[i];
+          if (
+            c.x >= -1e-3 &&
+            c.x <= LOGICAL_W + 1e-3 &&
+            c.y >= -1e-3 &&
+            c.y <= LOGICAL_H + 1e-3 &&
+            c.t < bestT
+          ) {
+            bestT = c.t;
+            ex = Math.max(0, Math.min(LOGICAL_W, c.x));
+            ey = Math.max(0, Math.min(LOGICAL_H, c.y));
+          }
+        }
+
+        if (!Number.isFinite(bestT)) return null;
+        return { x: ex, y: ey, dist: bestT };
+      }
+
+      function createPlaneFromPath(sx, sy, ex, ey, speed) {
+        const dx = ex - sx;
+        const dy = ey - sy;
+        const pathLen = Math.hypot(dx, dy);
+        if (pathLen < 1e-3) return null;
+        const ux = dx / pathLen;
+        const uy = dy / pathLen;
+        const vx = ux * speed;
+        const vy = uy * speed;
+        const exitTime = pathLen / speed;
+        const fullExitTime = (pathLen + PLANE_RADIUS + 8) / speed;
+        return {
+          digit: 0,
+          sx,
+          sy,
+          ex,
+          ey,
+          ux,
+          uy,
+          vx,
+          vy,
+          speed,
+          pathLen,
+          exitTime,
+          fullExitTime,
+          pairId: null, // index of intended collision pair, or null
+          removed: false,
+          removeTime: null,
+          removedAfterCollision: false,
+          collided: false,
+        };
+      }
+
+      // Exact analytic minimum distance between two planes over [tStart, tEnd]
+      function minDistanceBetween(a, b, tStart, tEnd) {
+        if (tEnd < tStart) return Infinity;
+        const dx0 = a.sx - b.sx;
+        const dy0 = a.sy - b.sy;
+        const dvx = a.vx - b.vx;
+        const dvy = a.vy - b.vy;
+        const dv2 = dvx * dvx + dvy * dvy;
+
+        let tStar = tStart;
+        if (dv2 > 1e-9) {
+          tStar = -(dx0 * dvx + dy0 * dvy) / dv2;
+          if (tStar < tStart) tStar = tStart;
+          else if (tStar > tEnd) tStar = tEnd;
+        }
+        const rx = dx0 + dvx * tStar;
+        const ry = dy0 + dvy * tStar;
+        return Math.hypot(rx, ry);
+      }
+
+      function isSafeAgainstAll(candidate, placed, ignorePlane) {
+        for (let i = 0; i < placed.length; i++) {
+          const other = placed[i];
+          if (other === ignorePlane) continue;
+          const tEnd = Math.min(candidate.fullExitTime, other.fullExitTime);
+          const d = minDistanceBetween(candidate, other, 0, tEnd);
+          if (d < SAFE_NON_COLLISION_DIST) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function generateCollisionPair(levelCfg, placed) {
+        for (let triesA = 0; triesA < 120; triesA++) {
+          const startEdgeA = randInt(0, 3);
+          let exitEdgeA = randInt(0, 2);
+          if (exitEdgeA >= startEdgeA) exitEdgeA += 1;
+
+          const pStartA = randomPointOnEdge(startEdgeA);
+          const pExitA = randomPointOnEdge(exitEdgeA);
+          const pathLenA = Math.hypot(pExitA.x - pStartA.x, pExitA.y - pStartA.y);
+          if (pathLenA < 480) continue;
+
+          const u = rand(0.35, 0.65);
+          const mx = pStartA.x + (pExitA.x - pStartA.x) * u;
+          const my = pStartA.y + (pExitA.y - pStartA.y) * u;
+          if (mx < 140 || mx > 860 || my < 100 || my > 460) continue;
+
+          const speedA = rand(levelCfg.minSpeed, levelCfg.maxSpeed);
+          const planeA = createPlaneFromPath(pStartA.x, pStartA.y, pExitA.x, pExitA.y, speedA);
+          if (!planeA) continue;
+          if (!isSafeAgainstAll(planeA, placed, null)) continue;
+
+          const tMeet = (u * pathLenA) / speedA;
+
+          // Now find plane B aimed at M arriving at exact same time tMeet
+          const minSpeedB = levelCfg.minSpeed * 0.78;
+          const maxSpeedB = levelCfg.maxSpeed * 1.28;
+
+          for (let triesB = 0; triesB < 120; triesB++) {
+            const startEdgeB = randInt(0, 3);
+            const pStartB = randomPointOnEdge(startEdgeB);
+            const distBM = Math.hypot(mx - pStartB.x, my - pStartB.y);
+            if (distBM < 220) continue;
+
+            // Keep start positions separated so they don't overlap immediately at t = 0
+            if (Math.hypot(pStartA.x - pStartB.x, pStartA.y - pStartB.y) < SAFE_NON_COLLISION_DIST) {
+              continue;
+            }
+
+            const uxB = (mx - pStartB.x) / distBM;
+            const uyB = (my - pStartB.y) / distBM;
+
+            // Reject if flying almost the same direction as A
+            const dot = planeA.ux * uxB + planeA.uy * uyB;
+            if (dot > 0.9) continue;
+
+            const speedB = distBM / tMeet;
+            if (speedB < minSpeedB || speedB > maxSpeedB) continue;
+
+            const exitInfoB = findRayExit(pStartB.x, pStartB.y, uxB, uyB);
+            if (!exitInfoB || exitInfoB.dist < distBM + 40) continue;
+
+            const planeB = createPlaneFromPath(
+              pStartB.x,
+              pStartB.y,
+              exitInfoB.x,
+              exitInfoB.y,
+              speedB
+            );
+            if (!planeB) continue;
+
+            if (!isSafeAgainstAll(planeB, placed, null)) continue;
+
+            return { planeA, planeB, tMeet, mx, my };
+          }
+        }
+        return null;
+      }
+
+      function generateNonCollidingPlane(levelCfg, placed) {
+        for (let tries = 0; tries < 120; tries++) {
+          const startEdge = randInt(0, 3);
+          let exitEdge = randInt(0, 2);
+          if (exitEdge >= startEdge) exitEdge += 1;
+
+          const pStart = randomPointOnEdge(startEdge);
+          const pExit = randomPointOnEdge(exitEdge);
+          const pathLen = Math.hypot(pExit.x - pStart.x, pExit.y - pStart.y);
+          if (pathLen < 420) continue;
+
+          const speed = rand(levelCfg.minSpeed, levelCfg.maxSpeed);
+          const plane = createPlaneFromPath(pStart.x, pStart.y, pExit.x, pExit.y, speed);
+          if (!plane) continue;
+
+          if (isSafeAgainstAll(plane, placed, null)) {
+            return plane;
+          }
+        }
+        return null;
+      }
+
+      function generateRound(levelCfg) {
+        const pairCount =
+          levelCfg.pairsChoices[Math.floor(Math.random() * levelCfg.pairsChoices.length)];
+        const totalPlanes = Math.max(2, levelCfg.aircraft);
+        const nonCollidingCount = totalPlanes - pairCount * 2;
+
+        // Retry full round generation up to 200 attempts (and repeat if ever needed)
+        for (let outerPass = 0; outerPass < 5; outerPass++) {
+          for (let attempt = 0; attempt < 200; attempt++) {
+            const placed = [];
+            const pairs = [];
+            let ok = true;
+
+            for (let p = 0; p < pairCount; p++) {
+              const pair = generateCollisionPair(levelCfg, placed);
+              if (!pair) {
+                ok = false;
+                break;
+              }
+              const pairId = pairs.length;
+              pair.planeA.pairId = pairId;
+              pair.planeB.pairId = pairId;
+              placed.push(pair.planeA, pair.planeB);
+              pairs.push({
+                id: pairId,
+                a: pair.planeA,
+                b: pair.planeB,
+                tMeet: pair.tMeet,
+                collided: false,
+              });
+            }
+            if (!ok) continue;
+
+            for (let s = 0; s < nonCollidingCount; s++) {
+              const solo = generateNonCollidingPlane(levelCfg, placed);
+              if (!solo) {
+                ok = false;
+                break;
+              }
+              placed.push(solo);
+            }
+            if (!ok) continue;
+
+            if (placed.length === totalPlanes && placed.length >= 2) {
+              // Assign unique random digits 1–9
+              const digits = shuffleArray([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+              for (let i = 0; i < placed.length; i++) {
+                placed[i].digit = digits[i];
+              }
+              return { planes: placed, pairs };
+            }
+          }
+        }
+
+        // Fallback should never be reached, but ensures a valid >=2 plane round
+        throw new Error("Failed to generate a valid round.");
+      }
+
+      /* =======================================================================
+         4. Arithmetic Question Generator (Levels 3 & 4)
+         ======================================================================= */
+      function generateArithmeticQuestion(levelNum) {
+        const ops = levelNum === 4 ? ["+", "-", "×", "÷"] : ["+", "-", "×"];
+        const op = ops[Math.floor(Math.random() * ops.length)];
+        let a, b, answer, text;
+
+        if (op === "+") {
+          a = randInt(12, 68);
+          b = randInt(6, 29);
+          answer = a + b;
+          text = `${a} + ${b} = ?`;
+        } else if (op === "-") {
+          a = randInt(24, 89);
+          b = randInt(7, Math.min(35, a - 4));
+          answer = a - b;
+          text = `${a} − ${b} = ?`;
+        } else if (op === "×") {
+          a = randInt(3, 12);
+          b = randInt(3, 9);
+          answer = a * b;
+          text = `${a} × ${b} = ?`;
+        } else {
+          b = randInt(3, 9);
+          answer = randInt(3, 12);
+          a = b * answer;
+          text = `${a} ÷ ${b} = ?`;
+        }
+
+        // Build 3 distinct plausible distractors
+        const optionSet = new Set([answer]);
+        const offsets = shuffleArray([-10, -4, -3, -2, -1, 1, 2, 3, 4, 10]);
+        for (let i = 0; i < offsets.length && optionSet.size < 4; i++) {
+          const cand = answer + offsets[i];
+          if (cand > 0) optionSet.add(cand);
+        }
+        let fallback = 1;
+        while (optionSet.size < 4) {
+          if (!optionSet.has(answer + fallback)) optionSet.add(answer + fallback);
+          fallback++;
+        }
+
+        const options = shuffleArray(Array.from(optionSet));
+        const correctIndex = options.indexOf(answer);
+
+        return {
+          text,
+          options,
+          correctIndex,
+          answered: false,
+          chosenIndex: -1,
+          spawnTime: 0,
+          expireTime: 0,
+        };
+      }
+
+      /* =======================================================================
+         5. Instructions Content (5 Illustrated Pages with Inline SVGs)
+         ======================================================================= */
+      const INSTRUCTION_PAGES = [
+        {
+          title: "Track incoming aircraft",
+          svg: `
+            <svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Radar screen showing numbered blue aircraft flying in straight lines">
+              <rect width="640" height="240" fill="#08121e"/>
+              <g stroke="#1a3450" stroke-width="1" fill="none">
+                <circle cx="320" cy="120" r="55"/><circle cx="320" cy="120" r="110"/><circle cx="320" cy="120" r="175"/>
+                <line x1="0" y1="120" x2="640" y2="120"/><line x1="320" y1="0" x2="320" y2="240"/>
+              </g>
+              <g stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 6" opacity="0.55">
+                <line x1="40" y1="55" x2="590" y2="195"/>
+                <line x1="120" y1="220" x2="460" y2="22"/>
+                <line x1="585" y1="45" x2="210" y2="215"/>
+              </g>
+              <g font-family="JetBrains Mono, monospace" font-weight="700" font-size="15" text-anchor="middle" dominant-baseline="central">
+                <circle cx="155" cy="84" r="18" fill="#1e6fe8" stroke="#93c5fd" stroke-width="2"/>
+                <text x="155" y="84" fill="#ffffff">3</text>
+                <circle cx="245" cy="147" r="18" fill="#1e6fe8" stroke="#93c5fd" stroke-width="2"/>
+                <text x="245" y="147" fill="#ffffff">7</text>
+                <circle cx="475" cy="95" r="18" fill="#1e6fe8" stroke="#93c5fd" stroke-width="2"/>
+                <text x="475" y="95" fill="#ffffff">2</text>
+              </g>
+            </svg>
+          `,
+          html: `
+            <p>Each round launches a group of aircraft from the edges of the radar screen at the same time. Every aircraft is shown as a <strong>blue circle labelled 1–9</strong>.</p>
+            <p>Aircraft fly in a straight line at a constant speed until they exit through a different edge of the screen.</p>
+          `,
+        },
+        {
+          title: "Remove the minimum aircraft to stop collisions",
+          svg: `
+            <svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Two aircraft on a collision course with one aircraft removed">
+              <rect width="640" height="240" fill="#08121e"/>
+              <g stroke="#1a3450" stroke-width="1" fill="none">
+                <circle cx="320" cy="120" r="60"/><circle cx="320" cy="120" r="120"/>
+                <line x1="0" y1="120" x2="640" y2="120"/><line x1="320" y1="0" x2="320" y2="240"/>
+              </g>
+              <line x1="80" y1="45" x2="540" y2="205" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 6" opacity="0.6"/>
+              <line x1="120" y1="210" x2="510" y2="40" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5 6" opacity="0.35"/>
+              <circle cx="315" cy="126" r="11" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="3 3"/>
+              <g font-family="JetBrains Mono, monospace" font-weight="700" font-size="15" text-anchor="middle" dominant-baseline="central">
+                <circle cx="195" cy="85" r="18" fill="#1e6fe8" stroke="#93c5fd" stroke-width="2"/>
+                <text x="195" y="85" fill="#ffffff">4</text>
+                <circle cx="215" cy="168" r="18" fill="#1e6fe8" fill-opacity="0.22" stroke="#7dd3fc" stroke-width="2" stroke-dasharray="4 3"/>
+                <text x="215" y="168" fill="#7dd3fc" opacity="0.65">8</text>
+              </g>
+              <rect x="430" y="164" width="178" height="44" rx="8" fill="#102542" stroke="#38bdf8" stroke-opacity="0.5"/>
+              <text x="519" y="183" fill="#e0f2fe" font-family="Inter, sans-serif" font-size="12" font-weight="600" text-anchor="middle">Press 8 (or 4) — not both</text>
+              <text x="519" y="199" fill="#4ade80" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" text-anchor="middle">Prevented: +15 pts</text>
+            </svg>
+          `,
+          html: `
+            <p>When two aircraft are on a collision course, press the number key (<span class="kbd">1</span>–<span class="kbd">9</span> on the top row or numpad, or tap the aircraft) to remove <strong>one</strong> of them.</p>
+            <p>Preventing a collision earns <strong>+15 points</strong>. Removing both aircraft of a colliding pair, or removing a safe aircraft, costs <strong>−5 points</strong> per wasted removal.</p>
+          `,
+        },
+        {
+          title: "Clear skies (press 0) and missed collisions",
+          svg: `
+            <svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Two red colliding aircraft on the left and a clear skies 0 indicator on the right">
+              <rect width="640" height="240" fill="#08121e"/>
+              <g stroke="#1a3450" stroke-width="1" fill="none">
+                <line x1="320" y1="16" x2="320" y2="224" stroke-dasharray="4 4"/>
+              </g>
+              <!-- Left: Collision -->
+              <text x="160" y="34" fill="#fca5a5" font-family="Space Grotesk, sans-serif" font-size="13" font-weight="700" text-anchor="middle">COLLISION (−10 PTS)</text>
+              <line x1="48" y1="75" x2="275" y2="175" stroke="#ef4444" stroke-width="2" stroke-dasharray="5 5" opacity="0.55"/>
+              <line x1="55" y1="185" x2="265" y2="68" stroke="#ef4444" stroke-width="2" stroke-dasharray="5 5" opacity="0.55"/>
+              <circle cx="152" cy="121" r="21" fill="#dc2626" stroke="#fca5a5" stroke-width="2"/>
+              <circle cx="174" cy="130" r="21" fill="#dc2626" stroke="#fca5a5" stroke-width="2"/>
+              <g font-family="JetBrains Mono, monospace" font-weight="700" font-size="14" fill="#ffffff" text-anchor="middle" dominant-baseline="central">
+                <text x="152" y="121">5</text>
+                <text x="174" y="130">9</text>
+              </g>
+              <text x="160" y="210" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="12" text-anchor="middle">Circles touch (&lt;46 px), turn red &amp; keep flying</text>
+
+              <!-- Right: Clear skies -->
+              <text x="480" y="34" fill="#86efac" font-family="Space Grotesk, sans-serif" font-size="13" font-weight="700" text-anchor="middle">NO COLLISION (+10 BONUS)</text>
+              <line x1="365" y1="78" x2="595" y2="78" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 5" opacity="0.5"/>
+              <line x1="365" y1="158" x2="595" y2="158" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 5" opacity="0.5"/>
+              <circle cx="445" cy="78" r="18" fill="#1e6fe8" stroke="#93c5fd" stroke-width="2"/>
+              <circle cx="515" cy="158" r="18" fill="#1e6fe8" stroke="#93c5fd" stroke-width="2"/>
+              <g font-family="JetBrains Mono, monospace" font-weight="700" font-size="14" fill="#ffffff" text-anchor="middle" dominant-baseline="central">
+                <text x="445" y="78">1</text>
+                <text x="515" y="158">6</text>
+              </g>
+              <text x="480" y="210" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="12" text-anchor="middle">Press 0 (or nothing) to keep skies clean</text>
+            </svg>
+          `,
+          html: `
+            <p>If two aircraft come within <strong>46 px</strong> (their circles touch), they <strong>turn red and keep flying</strong> along their paths, costing <strong>−10 points</strong>.</p>
+            <p>If no aircraft in the round will collide, press <span class="kbd">0</span> (or press nothing at all). Leaving a safe round untouched earns the <strong>+10 clean round bonus</strong>.</p>
+          `,
+        },
+        {
+          title: "Rounds, levels & clean bonuses",
+          svg: `
+            <svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Four levels of 10 rounds each with increasing aircraft counts">
+              <rect width="640" height="240" fill="#08121e"/>
+              <g font-family="Inter, sans-serif">
+                <rect x="34" y="42" width="132" height="156" rx="10" fill="#102138" stroke="#25446b"/>
+                <text x="100" y="72" fill="#7dd3fc" font-family="Space Grotesk, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Level 1</text>
+                <text x="100" y="102" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="20" font-weight="700" text-anchor="middle">4</text>
+                <text x="100" y="122" fill="#94a3b8" font-size="12" text-anchor="middle">aircraft</text>
+                <text x="100" y="156" fill="#cbd5e1" font-size="11.5" text-anchor="middle">0–1 pairs</text>
+                <text x="100" y="176" fill="#64748b" font-size="11" text-anchor="middle">10 rounds</text>
+
+                <rect x="180" y="42" width="132" height="156" rx="10" fill="#102138" stroke="#25446b"/>
+                <text x="246" y="72" fill="#7dd3fc" font-family="Space Grotesk, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Level 2</text>
+                <text x="246" y="102" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="20" font-weight="700" text-anchor="middle">5</text>
+                <text x="246" y="122" fill="#94a3b8" font-size="12" text-anchor="middle">aircraft</text>
+                <text x="246" y="156" fill="#cbd5e1" font-size="11.5" text-anchor="middle">1–2 pairs</text>
+                <text x="246" y="176" fill="#64748b" font-size="11" text-anchor="middle">10 rounds</text>
+
+                <rect x="326" y="42" width="132" height="156" rx="10" fill="#102138" stroke="#2f66a8"/>
+                <text x="392" y="72" fill="#7dd3fc" font-family="Space Grotesk, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Level 3</text>
+                <text x="392" y="102" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="20" font-weight="700" text-anchor="middle">6</text>
+                <text x="392" y="122" fill="#94a3b8" font-size="12" text-anchor="middle">aircraft</text>
+                <text x="392" y="156" fill="#38bdf8" font-size="11.5" font-weight="600" text-anchor="middle">+ Arithmetic</text>
+                <text x="392" y="176" fill="#64748b" font-size="11" text-anchor="middle">10 rounds</text>
+
+                <rect x="472" y="42" width="134" height="156" rx="10" fill="#102138" stroke="#38bdf8"/>
+                <text x="539" y="72" fill="#7dd3fc" font-family="Space Grotesk, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Level 4</text>
+                <text x="539" y="102" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="20" font-weight="700" text-anchor="middle">7</text>
+                <text x="539" y="122" fill="#94a3b8" font-size="12" text-anchor="middle">aircraft</text>
+                <text x="539" y="156" fill="#38bdf8" font-size="11.5" font-weight="600" text-anchor="middle">+ Fast Math</text>
+                <text x="539" y="176" fill="#64748b" font-size="11" text-anchor="middle">10 rounds</text>
+              </g>
+            </svg>
+          `,
+          html: `
+            <p>There is no countdown timer. A round finishes automatically once the <strong>last aircraft fully leaves the screen</strong>, followed by a brief score summary (~1.1 s).</p>
+            <p>Each level consists of <strong>10 rounds</strong>. Preventing every collision with zero wasted removals awards a <strong>+10 clean round bonus</strong>.</p>
+          `,
+        },
+        {
+          title: "Mental arithmetic (Levels 3 & 4)",
+          svg: `
+            <svg viewBox="0 0 640 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Arithmetic bar with A, S, D, F answer choices">
+              <rect width="640" height="240" fill="#08121e"/>
+              <rect x="52" y="46" width="536" height="148" rx="12" fill="#f8fafc"/>
+              <text x="76" y="82" fill="#64748b" font-family="Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="1">ARITHMETIC</text>
+              <text x="172" y="84" fill="#0f1f36" font-family="JetBrains Mono, monospace" font-size="21" font-weight="700">38 + 27 = ?</text>
+              <text x="564" y="82" fill="#15803d" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" text-anchor="end">Correct +5 · Wrong −2</text>
+
+              <g font-family="JetBrains Mono, monospace" font-weight="700">
+                <rect x="76" y="106" width="112" height="44" rx="8" fill="#ffffff" stroke="#b8c7db"/>
+                <rect x="86" y="116" width="24" height="24" rx="5" fill="#0c1b33"/>
+                <text x="98" y="133" fill="#ffffff" font-size="12" text-anchor="middle">A</text>
+                <text x="152" y="134" fill="#0f1f36" font-size="16" text-anchor="middle">63</text>
+
+                <rect x="200" y="106" width="112" height="44" rx="8" fill="#e7f7ee" stroke="#15803d" stroke-width="2"/>
+                <rect x="210" y="116" width="24" height="24" rx="5" fill="#15803d"/>
+                <text x="222" y="133" fill="#ffffff" font-size="12" text-anchor="middle">S</text>
+                <text x="276" y="134" fill="#15803d" font-size="16" text-anchor="middle">65</text>
+
+                <rect x="324" y="106" width="112" height="44" rx="8" fill="#ffffff" stroke="#b8c7db"/>
+                <rect x="334" y="116" width="24" height="24" rx="5" fill="#0c1b33"/>
+                <text x="346" y="133" fill="#ffffff" font-size="12" text-anchor="middle">D</text>
+                <text x="400" y="134" fill="#0f1f36" font-size="16" text-anchor="middle">67</text>
+
+                <rect x="448" y="106" width="112" height="44" rx="8" fill="#ffffff" stroke="#b8c7db"/>
+                <rect x="458" y="116" width="24" height="24" rx="5" fill="#0c1b33"/>
+                <text x="470" y="133" fill="#ffffff" font-size="12" text-anchor="middle">F</text>
+                <text x="524" y="134" fill="#0f1f36" font-size="16" text-anchor="middle">75</text>
+              </g>
+
+              <rect x="76" y="166" width="484" height="6" rx="3" fill="#e2e8f0"/>
+              <rect x="76" y="166" width="320" height="6" rx="3" fill="#1e6fe8"/>
+            </svg>
+          `,
+          html: `
+            <p>On <strong>Levels 3 and 4</strong>, arithmetic questions appear below the radar while aircraft are flying. Answer using keys <span class="kbd">A</span>, <span class="kbd">S</span>, <span class="kbd">D</span>, or <span class="kbd">F</span> (or click/tap an option).</p>
+            <p>Correct answers earn <strong>+5 points</strong>; wrong answers cost <strong>−2 points</strong>. Stay sharp: if a key is pressed just after a new question appears, it counts towards the new question.</p>
+          `,
+        },
+      ];
+
+      /* =======================================================================
+         6. DOM References
+         ======================================================================= */
+      const dom = {
+        topBarActions: document.getElementById("topBarActions"),
+        screenMenu: document.getElementById("screenMenu"),
+        screenInstructions: document.getElementById("screenInstructions"),
+        screenGame: document.getElementById("screenGame"),
+        screenResults: document.getElementById("screenResults"),
+
+        btnPlayAll: document.getElementById("btnPlayAll"),
+        btnInstructions: document.getElementById("btnInstructions"),
+        levelTiles: document.querySelectorAll(".level-tile"),
+
+        instStepLabel: document.getElementById("instStepLabel"),
+        instDiagram: document.getElementById("instDiagram"),
+        instTitle: document.getElementById("instTitle"),
+        instText: document.getElementById("instText"),
+        instDots: document.getElementById("instDots"),
+        instNavBtns: document.getElementById("instNavBtns"),
+
+        hudLevel: document.getElementById("hudLevel"),
+        hudRound: document.getElementById("hudRound"),
+        hudScore: document.getElementById("hudScore"),
+        btnZeroClear: document.getElementById("btnZeroClear"),
+
+        radarStage: document.getElementById("radarStage"),
+        radarCanvas: document.getElementById("radarCanvas"),
+        radarToast: document.getElementById("radarToast"),
+        roundSummaryOverlay: document.getElementById("roundSummaryOverlay"),
+        roundSummaryCard: document.getElementById("roundSummaryCard"),
+        levelTransitionOverlay: document.getElementById("levelTransitionOverlay"),
+        ltEyebrow: document.getElementById("ltEyebrow"),
+        ltTitle: document.getElementById("ltTitle"),
+        ltDesc: document.getElementById("ltDesc"),
+
+        arithmeticBar: document.getElementById("arithmeticBar"),
+        arithQuestion: document.getElementById("arithQuestion"),
+        arithFeedback: document.getElementById("arithFeedback"),
+        arithOptions: document.querySelectorAll("#arithOptions .arith-opt"),
+        arithTimerFill: document.getElementById("arithTimerFill"),
+
+        resultsTitle: document.getElementById("resultsTitle"),
+        resultsEarlyNote: document.getElementById("resultsEarlyNote"),
+        resultsBestBanner: document.getElementById("resultsBestBanner"),
+        resultsStatsGrid: document.getElementById("resultsStatsGrid"),
+        resultsBreakdownSection: document.getElementById("resultsBreakdownSection"),
+        resultsTableBody: document.getElementById("resultsTableBody"),
+        btnPlayAgain: document.getElementById("btnPlayAgain"),
+        btnResultsMenu: document.getElementById("btnResultsMenu"),
+      };
+
+      const ctx = dom.radarCanvas.getContext("2d");
+
+      /* =======================================================================
+         7. Application & Game State
+         ======================================================================= */
+      const appState = {
+        screen: "menu", // 'menu' | 'instructions' | 'game' | 'results'
+        instPage: 0,
+        lastMode: "all", // 'all' | '1' | '2' | '3' | '4'
+
+        // Session state
+        session: null,
+        rafId: null,
+        lastFrameTs: 0,
+        sweepAngle: 0,
+        toastTimer: null,
+      };
+
+      function createLevelStats(levelNum) {
+        return {
+          level: levelNum,
+          score: 0,
+          roundsFlown: 0,
+          prevented: 0,
+          missed: 0,
+          wasted: 0,
+          cleanRounds: 0,
+          arithAsked: 0,
+          arithCorrect: 0,
+          arithWrong: 0,
+        };
+      }
+
+      /* =======================================================================
+         8. Screen Management & Menu Best Scores
+         ======================================================================= */
+      function refreshMenuBestScores() {
+        const modes = ["all", "1", "2", "3", "4"];
+        for (let i = 0; i < modes.length; i++) {
+          const m = modes[i];
+          const el = document.getElementById("best-" + m);
+          if (!el) continue;
+          const best = getBestScore(m);
+          if (best !== null) {
+            el.textContent = "Best: " + best;
+            el.classList.add("has-score");
+          } else {
+            el.textContent = "No best yet";
+            el.classList.remove("has-score");
+          }
+        }
+      }
+
+      function showScreen(name) {
+        appState.screen = name;
+        dom.screenMenu.classList.toggle("hidden", name !== "menu");
+        dom.screenInstructions.classList.toggle("hidden", name !== "instructions");
+        dom.screenGame.classList.toggle("hidden", name !== "game");
+        dom.screenResults.classList.toggle("hidden", name !== "results");
+
+        // Update top bar right-side button
+        dom.topBarActions.innerHTML = "";
+        if (name === "game") {
+          const endBtn = document.createElement("button");
+          endBtn.type = "button";
+          endBtn.className = "btn btn-nav-danger";
+          endBtn.textContent = "End session";
+          endBtn.addEventListener("click", () => finishSession(true));
+          dom.topBarActions.appendChild(endBtn);
+        } else if (name === "instructions" || name === "results") {
+          const backBtn = document.createElement("button");
+          backBtn.type = "button";
+          backBtn.className = "btn btn-nav";
+          backBtn.textContent = "Back to menu";
+          backBtn.addEventListener("click", () => {
+            refreshMenuBestScores();
+            showScreen("menu");
+          });
+          dom.topBarActions.appendChild(backBtn);
+        }
+
+        if (name === "menu") {
+          refreshMenuBestScores();
+        } else if (name === "game") {
+          resizeCanvas();
+        }
+      }
+
+      /* =======================================================================
+         9. Instructions Renderer
+         ======================================================================= */
+      function renderInstructionPage() {
+        const idx = appState.instPage;
+        const page = INSTRUCTION_PAGES[idx];
+        const total = INSTRUCTION_PAGES.length;
+
+        dom.instStepLabel.textContent = `Page ${idx + 1} of ${total}`;
+        dom.instDiagram.innerHTML = page.svg;
+        dom.instTitle.textContent = page.title;
+        dom.instText.innerHTML = page.html;
+
+        // Dots
+        dom.instDots.innerHTML = "";
+        for (let i = 0; i < total; i++) {
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = "inst-dot" + (i === idx ? " active" : "");
+          dot.setAttribute("aria-label", `Go to page ${i + 1}`);
+          dot.addEventListener("click", () => {
+            appState.instPage = i;
+            renderInstructionPage();
+          });
+          dom.instDots.appendChild(dot);
+        }
+
+        // Navigation buttons
+        dom.instNavBtns.innerHTML = "";
+        if (idx > 0) {
+          const prevBtn = document.createElement("button");
+          prevBtn.type = "button";
+          prevBtn.className = "btn btn-secondary";
+          prevBtn.textContent = "Previous";
+          prevBtn.addEventListener("click", () => {
+            appState.instPage--;
+            renderInstructionPage();
+          });
+          dom.instNavBtns.appendChild(prevBtn);
+        }
+
+        if (idx < total - 1) {
+          const nextBtn = document.createElement("button");
+          nextBtn.type = "button";
+          nextBtn.className = "btn btn-primary";
+          nextBtn.textContent = "Next";
+          nextBtn.addEventListener("click", () => {
+            appState.instPage++;
+            renderInstructionPage();
+          });
+          dom.instNavBtns.appendChild(nextBtn);
+        } else {
+          const menuBtn = document.createElement("button");
+          menuBtn.type = "button";
+          menuBtn.className = "btn btn-secondary";
+          menuBtn.textContent = "Back to menu";
+          menuBtn.addEventListener("click", () => showScreen("menu"));
+          dom.instNavBtns.appendChild(menuBtn);
+
+          const playAllBtn = document.createElement("button");
+          playAllBtn.type = "button";
+          playAllBtn.className = "btn btn-primary";
+          playAllBtn.textContent = "Play all levels";
+          playAllBtn.addEventListener("click", () => startSession("all"));
+          dom.instNavBtns.appendChild(playAllBtn);
+        }
+      }
+
+      /* =======================================================================
+         10. High-DPI Radar Canvas Sizing & Rendering
+         ======================================================================= */
+      function resizeCanvas() {
+        const rect = dom.radarStage.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const targetW = Math.round(rect.width * dpr);
+        const targetH = Math.round(rect.height * dpr);
+        if (dom.radarCanvas.width !== targetW || dom.radarCanvas.height !== targetH) {
+          dom.radarCanvas.width = targetW;
+          dom.radarCanvas.height = targetH;
+        }
+      }
+
+      function drawRadar(session) {
+        const cw = dom.radarCanvas.width;
+        const ch = dom.radarCanvas.height;
+        if (cw === 0 || ch === 0) return;
+
+        ctx.save();
+        ctx.setTransform(cw / LOGICAL_W, 0, 0, ch / LOGICAL_H, 0, 0);
+
+        // Background
+        ctx.fillStyle = "#08121e";
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Subtle grid lines
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.065)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 100; x < LOGICAL_W; x += 100) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, LOGICAL_H);
+        }
+        for (let y = 70; y < LOGICAL_H; y += 70) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(LOGICAL_W, y);
+        }
+        ctx.stroke();
+
+        // Concentric range rings centered at (500, 280)
+        const cx = LOGICAL_W / 2;
+        const cy = LOGICAL_H / 2;
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.11)";
+        ctx.lineWidth = 1.1;
+        const radii = [100, 200, 310, 430];
+        for (let i = 0; i < radii.length; i++) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, radii[i], 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Center crosshairs
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.13)";
+        ctx.beginPath();
+        ctx.moveTo(cx - 12, cy);
+        ctx.lineTo(cx + 12, cy);
+        ctx.moveTo(cx, cy - 12);
+        ctx.lineTo(cx, cy + 12);
+        ctx.stroke();
+
+        // Subtle rotating radar sweep (disabled under prefers-reduced-motion)
+        if (!REDUCED_MOTION) {
+          const sweepRadius = 580;
+          const angle = appState.sweepAngle;
+          const trailSpan = 0.42;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(angle);
+
+          // Faint wedge using layered thin arcs for crisp cross-browser look
+          const steps = 10;
+          for (let s = 0; s < steps; s++) {
+            const a0 = -trailSpan * ((s + 1) / steps);
+            const a1 = -trailSpan * (s / steps);
+            const alpha = 0.045 * (1 - s / steps);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, sweepRadius, a0, a1);
+            ctx.closePath();
+            ctx.fillStyle = `rgba(56, 189, 248, ${alpha.toFixed(4)})`;
+            ctx.fill();
+          }
+
+          // Leading sweep line
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(sweepRadius, 0);
+          ctx.strokeStyle = "rgba(125, 211, 252, 0.18)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Draw aircraft
+        if (session && session.round && (session.phase === "playing" || session.phase === "pause")) {
+          const t = session.roundTime;
+          const planes = session.round.planes;
+
+          for (let i = 0; i < planes.length; i++) {
+            const p = planes[i];
+            let alpha = 1;
+            let scale = 1;
+            let posT = t;
+
+            if (p.removed) {
+              const elapsed = t - p.removeTime;
+              if (elapsed >= FADE_DURATION_SEC) continue;
+              const frac = Math.max(0, Math.min(1, elapsed / FADE_DURATION_SEC));
+              alpha = 1 - frac;
+              scale = 1 + frac * 0.18;
+              posT = p.removeTime; // freeze position while fading out
+            } else if (t > p.fullExitTime) {
+              continue;
+            }
+
+            const x = p.sx + p.vx * posT;
+            const y = p.sy + p.vy * posT;
+            const r = PLANE_RADIUS * scale;
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+
+            // Subtle outer glow
+            ctx.beginPath();
+            ctx.arc(x, y, r + 3, 0, Math.PI * 2);
+            ctx.fillStyle = p.collided
+              ? "rgba(239, 68, 68, 0.25)"
+              : "rgba(56, 189, 248, 0.18)";
+            ctx.fill();
+
+            // Main aircraft circle
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fillStyle = p.collided ? "#dc2626" : "#1e6fe8";
+            ctx.fill();
+
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = p.collided ? "#fca5a5" : "#93c5fd";
+            ctx.stroke();
+
+            // White digit 1–9
+            ctx.fillStyle = "#ffffff";
+            ctx.font = '700 18px "JetBrains Mono", monospace';
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(String(p.digit), x, y + 0.5);
+
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      /* =======================================================================
+         11. Game Session Lifecycle & Loop
+         ======================================================================= */
+      function showRadarToast(msg) {
+        dom.radarToast.textContent = msg;
+        dom.radarToast.classList.add("visible");
+        if (appState.toastTimer) window.clearTimeout(appState.toastTimer);
+        appState.toastTimer = window.setTimeout(() => {
+          dom.radarToast.classList.remove("visible");
+        }, 1200);
+      }
+
+      function updateHud() {
+        const s = appState.session;
+        if (!s) return;
+        const levelNum = s.levelOrder[s.levelIdx];
+        dom.hudLevel.textContent =
+          s.mode === "all" ? `${levelNum}/4` : String(levelNum);
+        dom.hudRound.textContent = `${s.roundNum}/${ROUNDS_PER_LEVEL}`;
+        dom.hudScore.textContent = String(s.totalScore);
+      }
+
+      function resetArithmeticUI(visibleBar) {
+        dom.arithmeticBar.classList.toggle("hidden", !visibleBar);
+        dom.arithQuestion.textContent = "Next question incoming…";
+        dom.arithQuestion.classList.add("waiting");
+        dom.arithFeedback.textContent = "";
+        dom.arithFeedback.className = "arith-feedback";
+        dom.arithTimerFill.style.width = "0%";
+        dom.arithTimerFill.classList.remove("urgent");
+        dom.arithOptions.forEach((btn) => {
+          btn.disabled = true;
+          btn.classList.remove("correct", "wrong", "reveal-correct");
+          btn.querySelector(".arith-val").textContent = "—";
+        });
+      }
+
+      function renderActiveArithmeticQuestion(q) {
+        dom.arithQuestion.textContent = q.text;
+        dom.arithQuestion.classList.remove("waiting");
+        dom.arithFeedback.textContent = "";
+        dom.arithFeedback.className = "arith-feedback";
+        dom.arithOptions.forEach((btn, idx) => {
+          btn.disabled = false;
+          btn.classList.remove("correct", "wrong", "reveal-correct");
+          btn.querySelector(".arith-val").textContent = String(q.options[idx]);
+        });
+      }
+
+      function clearArithmeticQuestionUI() {
+        dom.arithQuestion.textContent = "Stand by…";
+        dom.arithQuestion.classList.add("waiting");
+        dom.arithTimerFill.style.width = "0%";
+        dom.arithTimerFill.classList.remove("urgent");
+        dom.arithOptions.forEach((btn) => {
+          btn.disabled = true;
+          btn.classList.remove("correct", "wrong", "reveal-correct");
+          btn.querySelector(".arith-val").textContent = "—";
+        });
+      }
+
+      function startSession(mode) {
+        stopLoop();
+        appState.lastMode = String(mode);
+
+        const levelOrder =
+          mode === "all" ? [1, 2, 3, 4] : [Number(mode)];
+
+        const levelStatsMap = {};
+        for (let i = 0; i < levelOrder.length; i++) {
+          levelStatsMap[levelOrder[i]] = createLevelStats(levelOrder[i]);
+        }
+
+        appState.session = {
+          mode: String(mode),
+          levelOrder,
+          levelIdx: 0,
+          roundNum: 1,
+          totalRoundsExpected: levelOrder.length * ROUNDS_PER_LEVEL,
+          totalRoundsCompleted: 0,
+          totalScore: 0,
+          levelStatsMap,
+
+          phase: "playing", // 'transition' | 'playing' | 'pause'
+          phaseTimer: 0,
+          roundTime: 0,
+          round: null,
+          roundArithCorrect: 0,
+          roundArithWrong: 0,
+
+          // Arithmetic scheduling within round
+          arithNextSpawnTime: 0,
+          activeQuestion: null,
+          arithFeedbackClearTime: null,
+        };
+
+        dom.roundSummaryOverlay.classList.remove("visible");
+        dom.levelTransitionOverlay.classList.add("hidden");
+
+        showScreen("game");
+        beginRound();
+        startLoop();
+      }
+
+      function beginLevelTransition() {
+        const s = appState.session;
+        const levelNum = s.levelOrder[s.levelIdx];
+        const cfg = LEVELS[levelNum];
+
+        s.phase = "transition";
+        s.phaseTimer = LEVEL_TRANSITION_SEC;
+        s.round = null;
+        s.activeQuestion = null;
+
+        dom.roundSummaryOverlay.classList.remove("visible");
+        dom.ltEyebrow.textContent = `Sector ${s.levelIdx + 1} of ${s.levelOrder.length}`;
+        dom.ltTitle.textContent = `Level ${levelNum}`;
+        dom.ltDesc.textContent = cfg.summary;
+        dom.levelTransitionOverlay.classList.remove("hidden");
+
+        resetArithmeticUI(Boolean(cfg.arithmetic));
+        updateHud();
+      }
+
+      function beginRound() {
+        const s = appState.session;
+        const levelNum = s.levelOrder[s.levelIdx];
+        const cfg = LEVELS[levelNum];
+
+        s.phase = "playing";
+        s.roundTime = 0;
+        s.round = generateRound(cfg);
+        s.roundArithCorrect = 0;
+        s.roundArithWrong = 0;
+        s.activeQuestion = null;
+        s.arithFeedbackClearTime = null;
+
+        dom.roundSummaryOverlay.classList.remove("visible");
+        dom.levelTransitionOverlay.classList.add("hidden");
+
+        if (cfg.arithmetic) {
+          resetArithmeticUI(true);
+          // First question appears shortly into the round
+          s.arithNextSpawnTime = 1.2;
+        } else {
+          resetArithmeticUI(false);
+        }
+
+        updateHud();
+      }
+
+      function handleRemoveDigit(digit) {
+        const s = appState.session;
+        if (!s || s.phase !== "playing" || !s.round) return;
+
+        if (digit === 0) {
+          showRadarToast("0 — All clear noted");
+          return;
+        }
+
+        const planes = s.round.planes;
+        for (let i = 0; i < planes.length; i++) {
+          const p = planes[i];
+          if (p.digit === digit) {
+            if (p.removed || s.roundTime > p.fullExitTime) return;
+            p.removed = true;
+            p.removeTime = s.roundTime;
+            if (p.collided) {
+              p.removedAfterCollision = true;
+            }
+            return;
+          }
+        }
+      }
+
+      function handleArithmeticAnswer(optionIdx) {
+        const s = appState.session;
+        if (!s || s.phase !== "playing") return;
+        const q = s.activeQuestion;
+        if (!q || q.answered) return;
+
+        q.answered = true;
+        q.chosenIndex = optionIdx;
+        const levelNum = s.levelOrder[s.levelIdx];
+        const stats = s.levelStatsMap[levelNum];
+
+        const isCorrect = optionIdx === q.correctIndex;
+        if (isCorrect) {
+          s.totalScore += SCORE_RULES.ARITH_CORRECT;
+          stats.score += SCORE_RULES.ARITH_CORRECT;
+          stats.arithCorrect += 1;
+          s.roundArithCorrect += 1;
+          dom.arithFeedback.textContent = "+5 Correct";
+          dom.arithFeedback.className = "arith-feedback correct";
+        } else {
+          s.totalScore += SCORE_RULES.ARITH_WRONG;
+          stats.score += SCORE_RULES.ARITH_WRONG;
+          stats.arithWrong += 1;
+          s.roundArithWrong += 1;
+          dom.arithFeedback.textContent = "−2 Wrong";
+          dom.arithFeedback.className = "arith-feedback wrong";
+        }
+
+        dom.arithOptions.forEach((btn, idx) => {
+          btn.disabled = true;
+          if (idx === optionIdx) {
+            btn.classList.add(isCorrect ? "correct" : "wrong");
+          } else if (!isCorrect && idx === q.correctIndex) {
+            btn.classList.add("reveal-correct");
+          }
+        });
+
+        s.arithFeedbackClearTime = Math.min(q.expireTime, s.roundTime + 0.65);
+        updateHud();
+      }
+
+      function evaluateAndEndRound() {
+        const s = appState.session;
+        const levelNum = s.levelOrder[s.levelIdx];
+        const stats = s.levelStatsMap[levelNum];
+        const { planes, pairs } = s.round;
+
+        let prevented = 0;
+        let missed = 0;
+        let wasted = 0;
+
+        // Evaluate each intended collision pair
+        for (let i = 0; i < pairs.length; i++) {
+          const pair = pairs[i];
+          if (pair.collided) {
+            missed += 1;
+            // Any removal after they already collided was wasted
+            if (pair.a.removed) wasted += 1;
+            if (pair.b.removed) wasted += 1;
+          } else {
+            const aRem = pair.a.removed;
+            const bRem = pair.b.removed;
+            if (aRem && bRem) {
+              // Collision prevented, but removing the second aircraft of the pair is wasted
+              prevented += 1;
+              wasted += 1;
+            } else if (aRem || bRem) {
+              prevented += 1;
+            } else {
+              // Safety fallback: should not happen since intended pairs always meet
+              missed += 1;
+            }
+          }
+        }
+
+        // Evaluate non-colliding aircraft removals
+        for (let i = 0; i < planes.length; i++) {
+          const p = planes[i];
+          if (p.pairId === null && p.removed) {
+            wasted += 1;
+          }
+        }
+
+        const isClean = missed === 0 && wasted === 0;
+        const radarDelta =
+          prevented * SCORE_RULES.PREVENTED +
+          missed * SCORE_RULES.MISSED +
+          wasted * SCORE_RULES.WASTED +
+          (isClean ? SCORE_RULES.CLEAN_BONUS : 0);
+
+        const arithDelta =
+          s.roundArithCorrect * SCORE_RULES.ARITH_CORRECT +
+          s.roundArithWrong * SCORE_RULES.ARITH_WRONG;
+
+        const roundTotalDelta = radarDelta + arithDelta;
+
+        s.totalScore += radarDelta; // arithmetic was already added live as answered
+        stats.score += radarDelta;
+        stats.roundsFlown += 1;
+        stats.prevented += prevented;
+        stats.missed += missed;
+        stats.wasted += wasted;
+        if (isClean) stats.cleanRounds += 1;
+        s.totalRoundsCompleted += 1;
+
+        updateHud();
+
+        // Clear any lingering arithmetic prompt
+        s.activeQuestion = null;
+        if (LEVELS[levelNum].arithmetic) {
+          clearArithmeticQuestionUI();
+          dom.arithFeedback.textContent = "";
+        }
+
+        // Render floating round summary
+        const deltaClass =
+          roundTotalDelta > 0 ? "pos" : roundTotalDelta < 0 ? "neg" : "zero";
+        const deltaText =
+          roundTotalDelta > 0 ? `+${roundTotalDelta}` : String(roundTotalDelta);
+
+        let rowsHtml = "";
+        if (pairs.length === 0) {
+          rowsHtml += `<div class="rs-row"><span>Airspace status</span><span class="mono">No collisions</span></div>`;
+        } else {
+          if (prevented > 0) {
+            rowsHtml += `<div class="rs-row good"><span>Collisions prevented (${prevented})</span><span class="mono">+${prevented * SCORE_RULES.PREVENTED}</span></div>`;
+          }
+          if (missed > 0) {
+            rowsHtml += `<div class="rs-row bad"><span>Collisions missed (${missed})</span><span class="mono">${missed * SCORE_RULES.MISSED}</span></div>`;
+          }
+        }
+        if (wasted > 0) {
+          rowsHtml += `<div class="rs-row bad"><span>Wasted removals (${wasted})</span><span class="mono">${wasted * SCORE_RULES.WASTED}</span></div>`;
+        }
+        if (isClean) {
+          rowsHtml += `<div class="rs-row bonus"><span>Clean round bonus</span><span class="mono">+${SCORE_RULES.CLEAN_BONUS}</span></div>`;
+        }
+        if (s.roundArithCorrect > 0 || s.roundArithWrong > 0) {
+          const aSign = arithDelta > 0 ? "+" : "";
+          const aCls = arithDelta >= 0 ? "good" : "bad";
+          rowsHtml += `<div class="rs-row ${aCls}"><span>Arithmetic (${s.roundArithCorrect}✓ ${s.roundArithWrong}✗)</span><span class="mono">${aSign}${arithDelta}</span></div>`;
+        }
+
+        dom.roundSummaryCard.innerHTML = `
+          <div class="rs-header">
+            <span class="rs-title">Round ${s.roundNum} complete</span>
+            <span class="rs-delta ${deltaClass}">${deltaText}</span>
+          </div>
+          <div class="rs-rows">${rowsHtml}</div>
+        `;
+        dom.roundSummaryOverlay.classList.add("visible");
+
+        s.phase = "pause";
+        s.phaseTimer = ROUND_PAUSE_SEC;
+      }
+
+      function advanceAfterPause() {
+        const s = appState.session;
+        if (s.roundNum < ROUNDS_PER_LEVEL) {
+          s.roundNum += 1;
+          beginRound();
+        } else if (s.levelIdx < s.levelOrder.length - 1) {
+          s.levelIdx += 1;
+          s.roundNum = 1;
+          beginLevelTransition();
+        } else {
+          finishSession(false);
+        }
+      }
+
+      function stepSimulation(dt) {
+        const s = appState.session;
+        if (!s) return;
+
+        if (!REDUCED_MOTION) {
+          appState.sweepAngle = (appState.sweepAngle + dt * 1.05) % (Math.PI * 2);
+        }
+
+        if (s.phase === "transition") {
+          s.phaseTimer -= dt;
+          if (s.phaseTimer <= 0) {
+            beginRound();
+          }
+          return;
+        }
+
+        if (s.phase === "pause") {
+          s.phaseTimer -= dt;
+          if (s.phaseTimer <= 0) {
+            advanceAfterPause();
+          }
+          return;
+        }
+
+        // Active playing phase
+        const prevT = s.roundTime;
+        s.roundTime += dt;
+        const curT = s.roundTime;
+
+        const { planes, pairs } = s.round;
+
+        // Check collisions analytically over [prevT, curT] for all active pairs
+        for (let i = 0; i < planes.length; i++) {
+          const a = planes[i];
+          if (a.removed || curT > a.fullExitTime) continue;
+          for (let j = i + 1; j < planes.length; j++) {
+            const b = planes[j];
+            if (b.removed || curT > b.fullExitTime) continue;
+
+            const dMin = minDistanceBetween(a, b, prevT, curT);
+            if (dMin < COLLISION_DIST) {
+              a.collided = true;
+              b.collided = true;
+              if (a.pairId !== null && a.pairId === b.pairId) {
+                pairs[a.pairId].collided = true;
+              }
+            }
+          }
+        }
+
+        // Update arithmetic bar on Levels 3 & 4
+        const levelNum = s.levelOrder[s.levelIdx];
+        const arithCfg = LEVELS[levelNum].arithmetic;
+        if (arithCfg) {
+          // Spawn new question at scheduled interval
+          if (curT >= s.arithNextSpawnTime) {
+            const q = generateArithmeticQuestion(levelNum);
+            q.spawnTime = curT;
+            q.expireTime = curT + arithCfg.visible;
+            s.activeQuestion = q;
+            s.arithFeedbackClearTime = null;
+            s.arithNextSpawnTime = curT + arithCfg.interval;
+            s.levelStatsMap[levelNum].arithAsked += 1;
+            renderActiveArithmeticQuestion(q);
+          }
+
+          if (s.activeQuestion) {
+            const q = s.activeQuestion;
+            if (q.answered) {
+              dom.arithTimerFill.style.width = "0%";
+              if (s.arithFeedbackClearTime !== null && curT >= s.arithFeedbackClearTime) {
+                s.activeQuestion = null;
+                clearArithmeticQuestionUI();
+              }
+            } else {
+              const remaining = q.expireTime - curT;
+              if (remaining <= 0) {
+                s.activeQuestion = null;
+                clearArithmeticQuestionUI();
+              } else {
+                const pct = Math.max(0, Math.min(100, (remaining / arithCfg.visible) * 100));
+                dom.arithTimerFill.style.width = pct.toFixed(1) + "%";
+                dom.arithTimerFill.classList.toggle("urgent", pct < 28);
+              }
+            }
+          }
+        }
+
+        // Check whether all aircraft have fully left the screen (or finished fading out)
+        let anyRemaining = false;
+        for (let i = 0; i < planes.length; i++) {
+          const p = planes[i];
+          if (p.removed) {
+            if (curT - p.removeTime < FADE_DURATION_SEC) {
+              anyRemaining = true;
+              break;
+            }
+          } else if (curT <= p.fullExitTime) {
+            anyRemaining = true;
+            break;
+          }
+        }
+
+        if (!anyRemaining) {
+          evaluateAndEndRound();
+        }
+      }
+
+      function frameLoop(ts) {
+        if (!appState.lastFrameTs) appState.lastFrameTs = ts;
+        // Clamp dt to 50ms so tab switching never teleports aircraft
+        const dt = Math.min(0.05, Math.max(0, (ts - appState.lastFrameTs) / 1000));
+        appState.lastFrameTs = ts;
+
+        if (appState.screen === "game" && appState.session) {
+          stepSimulation(dt);
+          drawRadar(appState.session);
+          appState.rafId = window.requestAnimationFrame(frameLoop);
+        }
+      }
+
+      function startLoop() {
+        stopLoop();
+        appState.lastFrameTs = 0;
+        appState.rafId = window.requestAnimationFrame(frameLoop);
+      }
+
+      function stopLoop() {
+        if (appState.rafId !== null) {
+          window.cancelAnimationFrame(appState.rafId);
+          appState.rafId = null;
+        }
+      }
+
+      /* =======================================================================
+         12. Results Screen
+         ======================================================================= */
+      function finishSession(endedEarly) {
+        stopLoop();
+        const s = appState.session;
+        if (!s) {
+          showScreen("menu");
+          return;
+        }
+
+        const isAll = s.mode === "all";
+        const singleLevel = isAll ? null : Number(s.mode);
+
+        // Title & early-end note
+        if (endedEarly) {
+          dom.resultsTitle.textContent = isAll
+            ? "All levels ended early"
+            : `Level ${singleLevel} ended early`;
+          dom.resultsEarlyNote.textContent = `You stopped after ${s.totalRoundsCompleted} of ${s.totalRoundsExpected} rounds. Best scores are saved only for finished sessions.`;
+          dom.resultsEarlyNote.classList.remove("hidden");
+          dom.resultsBestBanner.classList.add("hidden");
+        } else {
+          dom.resultsTitle.textContent = isAll
+            ? "All levels complete"
+            : `Level ${singleLevel} results`;
+          dom.resultsEarlyNote.classList.add("hidden");
+
+          // Best score handling (save only for finished sessions)
+          const prevBest = getBestScore(s.mode);
+          const isNewBest = prevBest === null || s.totalScore > prevBest;
+          if (isNewBest) {
+            saveBestScore(s.mode, s.totalScore);
+            dom.resultsBestBanner.className = "best-banner new-best";
+            dom.resultsBestBanner.textContent =
+              prevBest !== null
+                ? `New best score! (Previous: ${prevBest})`
+                : "New best score!";
+          } else {
+            dom.resultsBestBanner.className = "best-banner";
+            dom.resultsBestBanner.textContent = `Best score: ${prevBest}`;
+          }
+          dom.resultsBestBanner.classList.remove("hidden");
+        }
+
+        // Aggregate overall stats
+        let totalPrevented = 0;
+        let totalMissed = 0;
+        let totalWasted = 0;
+        let totalArithAsked = 0;
+        let totalArithCorrect = 0;
+
+        for (let i = 0; i < s.levelOrder.length; i++) {
+          const st = s.levelStatsMap[s.levelOrder[i]];
+          totalPrevented += st.prevented;
+          totalMissed += st.missed;
+          totalWasted += st.wasted;
+          totalArithAsked += st.arithAsked;
+          totalArithCorrect += st.arithCorrect;
+        }
+
+        // Leaderboard % = share of clean rounds (nothing missed or wasted), averaged with arithmetic accuracy when asked.
+        let totalCleanRounds = 0;
+        for (let i = 0; i < s.levelOrder.length; i++) {
+          totalCleanRounds += s.levelStatsMap[s.levelOrder[i]].cleanRounds || 0;
+        }
+        if (s.totalRoundsCompleted > 0) {
+          const cleanPct = (totalCleanRounds / s.totalRoundsCompleted) * 100;
+          const arithPctExact = totalArithAsked > 0 ? (totalArithCorrect / totalArithAsked) * 100 : null;
+          window.ATCScore.offer({
+            gameId: 'radar',
+            score: arithPctExact === null ? cleanPct : (cleanPct + arithPctExact) / 2,
+            rawScore: `${s.totalScore} pts`,
+            notes: `${isAll ? 'All levels' : 'Level ' + singleLevel}${endedEarly ? ' · ended early' : ''}`
+          });
+        }
+
+        const totalCollisions = totalPrevented + totalMissed;
+        const prevPct =
+          totalCollisions > 0
+            ? Math.round((totalPrevented / totalCollisions) * 100) + "%"
+            : "—";
+
+        // Render stat tiles
+        let tilesHtml = `
+          <div class="stat-tile highlight">
+            <span class="stat-label">Total score</span>
+            <span class="stat-value">${s.totalScore}</span>
+            <span class="stat-sub">${isAll ? "All 4 levels" : "Level " + singleLevel}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Rounds flown</span>
+            <span class="stat-value">${s.totalRoundsCompleted}/${s.totalRoundsExpected}</span>
+            <span class="stat-sub">${endedEarly ? "Stopped early" : "Session complete"}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Collisions prevented</span>
+            <span class="stat-value">${totalPrevented}</span>
+            <span class="stat-sub">${totalCollisions > 0 ? `${prevPct} of ${totalCollisions}` : "No collisions occurred"}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Collisions missed</span>
+            <span class="stat-value">${totalMissed}</span>
+            <span class="stat-sub">${totalMissed === 0 ? "Zero misses" : `${totalMissed * SCORE_RULES.MISSED} pts`}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Wasted removals</span>
+            <span class="stat-value">${totalWasted}</span>
+            <span class="stat-sub">${totalWasted === 0 ? "No waste" : `${totalWasted * SCORE_RULES.WASTED} pts`}</span>
+          </div>
+        `;
+
+        if (totalArithAsked > 0) {
+          const arithPct = Math.round((totalArithCorrect / totalArithAsked) * 100);
+          tilesHtml += `
+            <div class="stat-tile">
+              <span class="stat-label">Arithmetic correct</span>
+              <span class="stat-value">${totalArithCorrect}/${totalArithAsked}</span>
+              <span class="stat-sub">${arithPct}% accuracy</span>
+            </div>
+          `;
+        }
+
+        dom.resultsStatsGrid.innerHTML = tilesHtml;
+
+        // Per-level breakdown table for All Levels mode
+        if (isAll) {
+          dom.resultsBreakdownSection.classList.remove("hidden");
+          let rows = "";
+          for (let i = 0; i < s.levelOrder.length; i++) {
+            const st = s.levelStatsMap[s.levelOrder[i]];
+            const arithCell =
+              st.arithAsked > 0 ? `${st.arithCorrect}/${st.arithAsked}` : "—";
+            rows += `
+              <tr>
+                <td><strong>Level ${st.level}</strong></td>
+                <td class="num">${st.score}</td>
+                <td class="num">${st.roundsFlown}/${ROUNDS_PER_LEVEL}</td>
+                <td class="num">${st.prevented}</td>
+                <td class="num">${st.missed}</td>
+                <td class="num">${st.wasted}</td>
+                <td class="num">${arithCell}</td>
+              </tr>
+            `;
+          }
+          dom.resultsTableBody.innerHTML = rows;
+        } else {
+          dom.resultsBreakdownSection.classList.add("hidden");
+        }
+
+        // Play again label
+        dom.btnPlayAgain.textContent = isAll
+          ? "Play all levels again"
+          : `Play Level ${singleLevel} again`;
+
+        appState.session = null;
+        showScreen("results");
+      }
+
+      /* =======================================================================
+         13. Input Handling (Keyboard via event.code + Pointer/Touch)
+         ======================================================================= */
+      const DIGIT_CODE_MAP = {
+        Digit0: 0, Numpad0: 0,
+        Digit1: 1, Numpad1: 1,
+        Digit2: 2, Numpad2: 2,
+        Digit3: 3, Numpad3: 3,
+        Digit4: 4, Numpad4: 4,
+        Digit5: 5, Numpad5: 5,
+        Digit6: 6, Numpad6: 6,
+        Digit7: 7, Numpad7: 7,
+        Digit8: 8, Numpad8: 8,
+        Digit9: 9, Numpad9: 9,
+      };
+
+      const ARITH_CODE_MAP = {
+        KeyA: 0,
+        KeyS: 1,
+        KeyD: 2,
+        KeyF: 3,
+      };
+
+      window.addEventListener("keydown", (event) => {
+        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+
+        // Ignore all gameplay input outside an active round
+        if (
+          appState.screen !== "game" ||
+          !appState.session ||
+          appState.session.phase !== "playing"
+        ) {
+          return;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(DIGIT_CODE_MAP, event.code)) {
+          event.preventDefault();
+          handleRemoveDigit(DIGIT_CODE_MAP[event.code]);
+          return;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(ARITH_CODE_MAP, event.code)) {
+          const levelNum = appState.session.levelOrder[appState.session.levelIdx];
+          if (LEVELS[levelNum].arithmetic) {
+            event.preventDefault();
+            handleArithmeticAnswer(ARITH_CODE_MAP[event.code]);
+          }
+        }
+      });
+
+      // Allow clicking/tapping aircraft directly on the radar canvas
+      dom.radarCanvas.addEventListener("pointerdown", (event) => {
+        const s = appState.session;
+        if (appState.screen !== "game" || !s || s.phase !== "playing" || !s.round) return;
+
+        const rect = dom.radarCanvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const lx = ((event.clientX - rect.left) / rect.width) * LOGICAL_W;
+        const ly = ((event.clientY - rect.top) / rect.height) * LOGICAL_H;
+
+        let closestDigit = null;
+        let closestDist = PLANE_RADIUS + 14; // generous touch hit target
+
+        const t = s.roundTime;
+        const planes = s.round.planes;
+        for (let i = 0; i < planes.length; i++) {
+          const p = planes[i];
+          if (p.removed || t > p.fullExitTime) continue;
+          const px = p.sx + p.vx * t;
+          const py = p.sy + p.vy * t;
+          const d = Math.hypot(lx - px, ly - py);
+          if (d < closestDist) {
+            closestDist = d;
+            closestDigit = p.digit;
+          }
+        }
+
+        if (closestDigit !== null) {
+          handleRemoveDigit(closestDigit);
+        }
+      });
+
+      /* =======================================================================
+         14. UI Event Wiring & Initialization
+         ======================================================================= */
+      dom.btnPlayAll.addEventListener("click", () => startSession("all"));
+
+      dom.btnInstructions.addEventListener("click", () => {
+        appState.instPage = 0;
+        renderInstructionPage();
+        showScreen("instructions");
+      });
+
+      dom.levelTiles.forEach((tile) => {
+        tile.addEventListener("click", () => {
+          const lvl = tile.getAttribute("data-level");
+          startSession(lvl);
+        });
+      });
+
+      dom.btnZeroClear.addEventListener("click", () => {
+        handleRemoveDigit(0);
+      });
+
+      dom.arithOptions.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.getAttribute("data-idx"));
+          handleArithmeticAnswer(idx);
+        });
+      });
+
+      dom.btnPlayAgain.addEventListener("click", () => {
+        startSession(appState.lastMode);
+      });
+
+      dom.btnResultsMenu.addEventListener("click", () => {
+        showScreen("menu");
+      });
+
+      window.addEventListener("resize", () => {
+        if (appState.screen === "game") {
+          resizeCanvas();
+          drawRadar(appState.session);
+        }
+      });
+
+      // Boot on Home Menu
+      window.addEventListener("load", () => {
+        refreshMenuBestScores();
+        showScreen("menu");
+      });
+    })();
+  </script>
+<!-- ==================== ATC SCORE SYNC (paste just before </body>) ==================== -->
+<!-- At game over, call (saves automatically): window.ATCScore.offer({ gameId: 'spatial', score: 87.5, rawScore: '28/32', duration: '05:10', notes: 'Full test' }) -->
+<!-- gameId must be one of: behavioural | relationships | radar | accuracy | coded | spatial | diffdash -->
+<style>
+  #atc-score-panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0d1526; color: #e2e8f0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
+  #atc-score-panel * { box-sizing: border-box; }
+  #atc-score-panel [hidden] { display: none !important; }
+  #atc-score-panel .atc-title { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399; }
+  #atc-score-panel .atc-summary { margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #fff; }
+  #atc-score-panel .atc-summary span { font-size: 13px; font-weight: 500; color: #94a3b8; margin-left: 6px; }
+  #atc-score-panel label { display: block; margin-bottom: 4px; font-size: 12px; color: #cbd5e1; }
+  #atc-score-panel input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #67e8f9; font: 600 14px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+  #atc-score-panel input:focus { outline: none; border-color: #06b6d4; }
+  #atc-score-panel .atc-actions { display: flex; gap: 8px; margin-top: 12px; }
+  #atc-score-panel button { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: transparent; color: #cbd5e1; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+  #atc-score-panel button.atc-primary { border-color: #10b981; background: #10b981; color: #022c22; }
+  #atc-score-panel button:disabled { opacity: 0.6; cursor: default; }
+  #atc-score-panel .atc-status { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
+  #atc-score-panel .atc-status.atc-error { color: #fca5a5; }
+  #atc-score-panel .atc-status.atc-ok { color: #6ee7b7; }
+</style>
+<script>
+  (function () {
+    const SCORES_API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+    const CALLSIGN_KEY = 'atc_callsign';
+
+    function readCallsign() {
+      try { return JSON.parse(window.localStorage.getItem(CALLSIGN_KEY) || '""'); } catch (e) { return ''; }
+    }
+
+    function writeCallsign(value) {
+      try { window.localStorage.setItem(CALLSIGN_KEY, JSON.stringify(value)); } catch (e) {}
+    }
+
+    function sanitizeCallsign(value) {
+      return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    // Saves the result as soon as the game ends. The player never types or changes the score;
+    // they are only asked for a callsign the first time, if this browser doesn't know one yet.
+    function offer(result) {
+      if (!/^https?:\/\//.test(SCORES_API_URL)) {
+        console.warn('ATCScore: SCORES_API_URL is not set, so this score was not saved.');
+        return;
+      }
+      const score = Math.round(Math.max(0, Math.min(100, Number(result.score) || 0)) * 10) / 10;
+
+      const old = document.getElementById('atc-score-panel');
+      if (old) old.remove();
+
+      const panel = el('div');
+      panel.id = 'atc-score-panel';
+      panel.setAttribute('role', 'status');
+      panel.setAttribute('aria-label', 'Leaderboard save');
+
+      const summary = el('p', 'atc-summary', score + '%');
+      if (result.rawScore) summary.appendChild(el('span', '', String(result.rawScore)));
+      const status = el('p', 'atc-status');
+      status.setAttribute('aria-live', 'polite');
+      const actions = el('div', 'atc-actions');
+      const saveBtn = el('button', 'atc-primary', 'Save');
+      saveBtn.type = 'button';
+      actions.append(saveBtn);
+
+      let input = null;
+      const known = sanitizeCallsign(readCallsign());
+      panel.append(el('p', 'atc-title', 'Leaderboard'), summary);
+      if (known.length < 2) {
+        const label = el('label', '', 'Your Callsign (asked once)');
+        label.htmlFor = 'atc-score-callsign';
+        input = el('input');
+        input.id = 'atc-score-callsign';
+        input.maxLength = 16;
+        input.autocomplete = 'off';
+        input.placeholder = 'e.g. QFA-12';
+        panel.append(label, input, actions);
+      } else {
+        actions.hidden = true;
+        panel.append(actions);
+      }
+      panel.append(status);
+      document.body.appendChild(panel);
+
+      function setStatus(text, tone) {
+        status.textContent = text;
+        status.className = 'atc-status' + (tone ? ' atc-' + tone : '');
+      }
+
+      let saving = false;
+      async function save() {
+        if (saving) return;
+        const callsign = input ? sanitizeCallsign(input.value) : known;
+        if (callsign.length < 2) {
+          setStatus('Callsign must be 2-16 letters, numbers or hyphens.', 'error');
+          if (input) input.focus();
+          return;
+        }
+        writeCallsign(callsign);
+        saving = true;
+        saveBtn.disabled = true;
+        if (input) input.disabled = true;
+        setStatus('Saving for ' + callsign + '...');
+        try {
+          // No Content-Type header: keeps this a "simple" request so Apps Script needs no CORS preflight.
+          const res = await fetch(SCORES_API_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              callsign: callsign,
+              gameId: result.gameId,
+              score: score,
+              rawScore: result.rawScore || '',
+              duration: result.duration || '',
+              notes: result.notes || '',
+              playerKey: window.atcPlayerKey(),
+              source: 'auto'
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Save failed');
+          actions.hidden = true;
+          setStatus('Saved for ' + callsign + '.', 'ok');
+          setTimeout(() => panel.remove(), 3000);
+        } catch (err) {
+          console.error('ATCScore save failed:', err);
+          setStatus('Could not save: ' + err.message, 'error');
+          saveBtn.textContent = 'Try again';
+          saveBtn.disabled = false;
+          actions.hidden = false;
+          if (input) input.disabled = false;
+        } finally {
+          saving = false;
+        }
+      }
+
+      if (input) {
+        // Keep typing in the callsign box from triggering the game's keyboard shortcuts.
+        ['keydown', 'keyup', 'keypress'].forEach(type => {
+          input.addEventListener(type, (e) => {
+            e.stopPropagation();
+            if (type === 'keydown' && e.key === 'Enter') save();
+          });
+        });
+        input.addEventListener('input', () => { input.value = sanitizeCallsign(input.value); });
+        setTimeout(() => input.focus(), 50);
+      }
+      saveBtn.addEventListener('click', save);
+      if (!input) save();
+    }
+
+    window.ATCScore = { offer: offer };
+  })();
+</script>
+<!-- ==================== END ATC SCORE SYNC ==================== -->
+</body>
+</html>

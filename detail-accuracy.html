@@ -1,0 +1,2002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // ATC player key: a random id kept in this browser and sent with every save,
+  // so the sheet owner can see which saves came from the same browser.
+  window.atcPlayerKey = function () {
+    var KEY = 'atc_player_key';
+    try {
+      var k = window.localStorage.getItem(KEY);
+      if (!k || !/^[a-f0-9]{32}$/.test(k)) {
+        var a = new Uint8Array(16);
+        window.crypto.getRandomValues(a);
+        k = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        window.localStorage.setItem(KEY, k);
+      }
+      return k;
+    } catch (e) { return ''; }
+  };
+</script>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Detail Accuracy — ATC Aptitude Trainer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --navy-bg: #071324;
+      --navy-header: #0B192E;
+      --accent-blue: #0052CC;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #102442 0%, #06101E 75%);
+      color: #0F172A;
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Plain Black Question Card */
+    .question-card {
+      position: relative;
+      background: #0A0A0A;
+      color: #FFFFFF;
+      border: 1.5px solid #262626;
+      border-radius: 12px;
+      overflow: hidden;
+      user-select: none;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.2s ease, border-color 0.2s ease;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+    }
+
+    /* Plain White Option Card (A-D) */
+    .option-card {
+      position: relative;
+      background: #FFFFFF;
+      color: #0F172A;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 12px;
+      overflow: hidden;
+      user-select: none;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.2s ease, border-color 0.14s ease, background-color 0.14s ease;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+
+    .option-card:hover:not(.card-locked) {
+      transform: translateY(-2px);
+      border-color: #64748B;
+      background: #F8FAFC;
+      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.10);
+    }
+
+    .option-card:active:not(.card-locked) {
+      transform: translateY(0px) scale(0.99);
+    }
+
+    .card-locked {
+      cursor: default;
+    }
+
+    .radar-text {
+      position: relative;
+      z-index: 2;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+    }
+
+    /* Card feedback states */
+    .card-correct {
+      border-color: #16A34A !important;
+      box-shadow: 0 0 0 3px #16A34A, 0 10px 24px rgba(22, 163, 74, 0.22) !important;
+    }
+
+    .card-wrong {
+      border-color: #DC2626 !important;
+      box-shadow: 0 0 0 3px #DC2626, 0 10px 24px rgba(220, 38, 38, 0.22) !important;
+    }
+
+    .card-dimmed {
+      opacity: 0.42;
+    }
+
+    .card-vanished {
+      opacity: 0;
+      transform: scale(0.96);
+      pointer-events: none;
+    }
+
+    /* Quick registration pulse in Test mode */
+    @keyframes flashTap {
+      0% { transform: scale(0.98); background-color: #EFF6FF; border-color: #0052CC; }
+      100% { transform: scale(1); background-color: #FFFFFF; border-color: #CBD5E1; }
+    }
+    .card-tap-flash {
+      animation: flashTap 0.14s ease-out;
+    }
+
+    /* Subtle fade-in for screens and cards */
+    @keyframes fadeInSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeInSlide 0.22s ease-out forwards;
+    }
+
+    /* Custom scrollbar for review list */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #F1F5F9;
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen p-2 sm:p-4 md:p-5">
+
+  <!-- Top Navigation Header -->
+  <header class="w-full max-w-6xl mx-auto flex items-center justify-between px-2 sm:px-3 pb-3 text-white">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38BDF8] shrink-0"></div>
+      <h1 id="headerTitle" class="text-sm sm:text-base font-semibold tracking-tight truncate">
+        Detail Accuracy
+      </h1>
+      <span id="headerBadge" class="hidden text-xs font-medium px-2.5 py-0.5 rounded-full bg-white/10 text-sky-200 border border-white/15 shrink-0">
+        Level 1
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+      <!-- Instructions Modal Button -->
+      <button
+        id="headerInstructionsBtn"
+        type="button"
+        class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs sm:text-sm font-semibold text-white transition flex items-center gap-1.5"
+      >
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Instructions</span>
+      </button>
+
+      <!-- Sound Toggle Button -->
+      <button
+        id="soundToggleBtn"
+        type="button"
+        title="Toggle sound effects"
+        class="p-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 transition flex items-center justify-center"
+        aria-label="Toggle sound effects"
+      >
+        <svg id="soundOnIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+        </svg>
+        <svg id="soundOffIcon" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+        </svg>
+      </button>
+
+      <!-- Exit / Home Button -->
+      <button
+        id="exitBtn"
+        type="button"
+        class="hidden px-4 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs sm:text-sm font-semibold text-white transition"
+      >
+        Exit
+      </button>
+    </div>
+  </header>
+
+  <!-- Main White Clinical App Canvas -->
+  <main class="w-full max-w-6xl mx-auto flex-1 bg-white rounded-2xl shadow-2xl border border-slate-200/80 flex flex-col overflow-hidden relative">
+
+    <!-- ==================== SCREEN 1: HOME MENU & MODE SETUP ==================== -->
+    <section id="menuScreen" class="flex-1 flex flex-col justify-center items-center p-5 sm:p-8 md:p-12 animate-fade-in">
+      <div class="w-full max-w-3xl flex flex-col items-center text-center">
+
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600 mb-4">
+          ATC Aptitude Trainer
+        </span>
+
+        <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+          Detail Accuracy
+        </h2>
+        <p class="text-sm sm:text-base text-slate-500 max-w-xl mt-2.5 leading-relaxed">
+          Match the plain black question card on the left with the exact plain white option (A–D) on the right. One changed digit, letter, or arrow makes an option wrong.
+        </p>
+
+        <!-- Difficulty Selector + Rounds -->
+        <div class="w-full bg-slate-50 border border-slate-200/90 rounded-2xl p-4 sm:p-5 mt-8 text-left">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5 px-1">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Select Mode</span>
+            <div id="roundsSelectorWrap" class="flex items-center gap-1.5 text-xs">
+              <span class="text-slate-500 font-medium">Questions:</span>
+              <button type="button" data-rounds="10" class="rounds-btn px-2.5 py-1 rounded-lg font-semibold transition">10</button>
+              <button type="button" data-rounds="20" class="rounds-btn px-2.5 py-1 rounded-lg font-semibold transition">20</button>
+              <button type="button" data-rounds="30" class="rounds-btn px-2.5 py-1 rounded-lg font-semibold transition">30</button>
+            </div>
+            <div id="testFixedNote" class="hidden text-xs font-semibold text-[#0052CC] bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg">
+              Fixed: 25 Easy + 25 Hard (50 Qs) · 30:00
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button type="button" data-level="1" class="level-btn text-left p-4 rounded-xl border transition">
+              <div class="text-xs font-bold uppercase tracking-wide opacity-75">Level 1</div>
+              <div class="text-base font-extrabold mt-0.5">Easy</div>
+              <div class="text-xs opacity-85 mt-1">1 question card · 5s · Pauses</div>
+            </button>
+
+            <button type="button" data-level="2" class="level-btn text-left p-4 rounded-xl border transition">
+              <div class="text-xs font-bold uppercase tracking-wide opacity-75">Level 2</div>
+              <div class="text-base font-extrabold mt-0.5">Hard</div>
+              <div class="text-xs opacity-85 mt-1">2 question cards · 6s · Pauses</div>
+            </button>
+
+            <button type="button" data-level="3" class="level-btn text-left p-4 rounded-xl border transition">
+              <div class="text-xs font-bold uppercase tracking-wide opacity-75">Exam</div>
+              <div class="text-base font-extrabold mt-0.5">Test Mode</div>
+              <div class="text-xs opacity-85 mt-1">25 Easy + 25 Hard · 30 mins · No pause</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Action Buttons: Play & Instructions -->
+        <div class="flex flex-wrap items-center justify-center gap-3 mt-7">
+          <button
+            id="playBtn"
+            type="button"
+            class="px-14 py-3 rounded-full border-2 border-slate-900 bg-slate-900 hover:bg-slate-800 text-white font-bold text-base tracking-wide transition shadow-sm active:scale-95"
+          >
+            Play
+          </button>
+          <button
+            id="openInstructionsBtn"
+            type="button"
+            class="px-7 py-3 rounded-full border-2 border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-800 font-bold text-base tracking-wide transition active:scale-95"
+          >
+            Instructions
+          </button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 2: ACTIVE GAMEPLAY ==================== -->
+    <section id="gameScreen" class="hidden flex-1 flex flex-col p-4 sm:p-6 md:p-8">
+
+      <!-- Top HUD: Progress, Timer & Status -->
+      <div class="w-full max-w-5xl mx-auto mb-5 sm:mb-7">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <span id="roundLabel" class="text-sm sm:text-base font-bold text-slate-800 tabular-nums">Question 1 / 20</span>
+            <span id="partBadge" class="hidden text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-[#0052CC] border border-blue-200">
+              Part 1: Easy
+            </span>
+            <span id="liveScorePill" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 tabular-nums">
+              Score: 0
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2.5">
+            <span class="text-xs font-medium text-slate-400 hidden sm:inline">Keys: A–D or 1–4</span>
+            <span id="timerText" class="text-sm sm:text-base font-bold text-slate-700 tabular-nums min-w-[54px] text-right">
+              5.0s
+            </span>
+          </div>
+        </div>
+
+        <!-- Countdown Bar -->
+        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+          <div id="timerBar" class="h-full bg-[#0052CC] rounded-full transition-colors duration-150" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <!-- Core Comparison Arena -->
+      <div class="flex-1 w-full max-w-5xl mx-auto flex flex-col lg:flex-row items-center lg:items-center justify-center gap-6 lg:gap-10 py-2">
+
+        <!-- LEFT: Plain Black Question Card(s) -->
+        <div class="w-full max-w-[290px] sm:max-w-[300px] flex flex-col items-center lg:items-start shrink-0">
+          <div class="flex items-center gap-2 mb-2.5">
+            <span class="w-2 h-2 rounded-full bg-slate-900"></span>
+            <span id="questionSideLabel" class="text-xs font-bold uppercase tracking-wider text-slate-500">Question Card</span>
+          </div>
+          <div id="referenceCardSlot" class="w-full flex flex-col gap-3.5">
+            <!-- 1 card (Easy) or 2 cards (Hard) injected by JS -->
+          </div>
+        </div>
+
+        <!-- Divider -->
+        <div class="hidden lg:block w-px h-64 bg-slate-200/90 shrink-0"></div>
+        <div class="lg:hidden w-full max-w-md h-px bg-slate-200/80"></div>
+
+        <!-- RIGHT: 4 Plain White Option Cards (A, B, C, D) -->
+        <div class="w-full flex-1 max-w-2xl">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Choose the Exact Match</span>
+            <span id="modeHintLabel" class="text-xs text-slate-400 font-medium">Click or press A–D</span>
+          </div>
+
+          <div id="optionsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+            <!-- 4 Option Cards injected by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Feedback Banner (Shown during pause in Easy & Hard modes) -->
+      <div class="w-full max-w-5xl mx-auto mt-5 min-h-[60px] flex items-center justify-center">
+        <div id="feedbackBanner" class="hidden w-full rounded-xl px-4 py-3 border flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+          <div class="flex items-center gap-3 min-w-0">
+            <span id="feedbackIcon" class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 font-bold text-sm"></span>
+            <div class="min-w-0">
+              <div id="feedbackTitle" class="text-sm font-bold"></div>
+              <div id="feedbackSub" class="text-xs opacity-90"></div>
+            </div>
+          </div>
+          <button
+            id="nextCardBtn"
+            type="button"
+            class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition shrink-0"
+          >
+            Next Card (Space)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 3: RESULTS & DIAGNOSTICS ==================== -->
+    <section id="resultsScreen" class="hidden flex-1 flex flex-col p-5 sm:p-8 md:p-10 animate-fade-in">
+      <div class="w-full max-w-4xl mx-auto flex-1 flex flex-col">
+
+        <!-- Title Row -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-slate-100">
+          <div>
+            <div id="resultLevelBadge" class="text-xs font-bold uppercase tracking-wider text-[#0052CC] mb-1">Level 1 — Easy</div>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Session Complete</h2>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button
+              id="playAgainBtn"
+              type="button"
+              class="px-5 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition shadow-sm"
+            >
+              Play Again
+            </button>
+            <button
+              id="changeLevelBtn"
+              type="button"
+              class="px-5 py-2.5 rounded-full border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold transition"
+            >
+              Change Mode
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Stat Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 my-6">
+          <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Score</div>
+            <div id="statScore" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">0 / 20</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Accuracy</div>
+            <div id="statAccuracy" class="text-2xl sm:text-3xl font-extrabold text-[#0052CC] mt-1 tabular-nums">0%</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Avg Speed</div>
+            <div id="statAvgTime" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">0.00s</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+            <div id="statFourthLabel" class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Timeouts</div>
+            <div id="statTimeouts" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1 tabular-nums">0</div>
+          </div>
+        </div>
+
+        <!-- Test Mode Split Banner (Easy 25 vs Hard 25) -->
+        <div id="testSplitBanner" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+          <div class="bg-blue-50/70 border border-blue-200 rounded-xl px-4 py-3 flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wide text-blue-900">Part 1: Easy (25 Qs)</span>
+            <span id="testEasyScore" class="text-sm font-extrabold text-[#0052CC] tabular-nums">0 / 25</span>
+          </div>
+          <div class="bg-slate-100 border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wide text-slate-800">Part 2: Hard (25 Qs)</span>
+            <span id="testHardScore" class="text-sm font-extrabold text-slate-900 tabular-nums">0 / 25</span>
+          </div>
+        </div>
+
+        <!-- Error Breakdown & Review -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 min-h-0">
+          <!-- Left: Mistake Pattern Breakdown -->
+          <div class="lg:col-span-5 bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex flex-col">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">Accuracy Breakdown</h3>
+            <div id="errorBreakdown" class="space-y-2.5 text-sm flex-1">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Right: Missed Questions Review -->
+          <div class="lg:col-span-7 bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex flex-col max-h-[340px]">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-800">Round Review</h3>
+              <span id="reviewFilterNote" class="text-xs text-slate-500">All rounds</span>
+            </div>
+            <div id="roundReviewList" class="space-y-2.5 overflow-y-auto custom-scroll pr-1 flex-1">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Instructions Modal (Opened via Instructions button) -->
+    <div id="instructionsModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+      <div class="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-8 shadow-2xl border border-slate-200 animate-fade-in max-h-[92vh] overflow-y-auto flex flex-col">
+        <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+          <h3 class="text-lg font-bold text-slate-900">Instructions: Detail Accuracy</h3>
+          <button
+            id="closeInstructionsBtn"
+            type="button"
+            class="w-9 h-9 rounded-full border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition"
+            aria-label="Close instructions"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Walkthrough Content -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center py-6">
+          <div class="md:col-span-6 flex flex-col items-center justify-center min-h-[210px]">
+            <div id="walkthroughVisual" class="w-full max-w-[270px] flex flex-col gap-3 items-center justify-center">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <div class="md:col-span-6">
+            <div id="stepCounter" class="text-xs font-bold text-[#0052CC] tracking-wide mb-2">1 / 3</div>
+            <h4 id="stepTitle" class="text-xl font-bold text-slate-900 mb-3">The question card</h4>
+            <div id="stepBody" class="text-sm text-slate-600 leading-relaxed space-y-3">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Step Pagination Controls -->
+        <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button
+              id="prevStepBtn"
+              type="button"
+              class="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-35 disabled:cursor-not-allowed transition"
+              aria-label="Previous instruction step"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+
+            <button type="button" data-step="1" class="step-dot w-9 h-9 rounded-full font-semibold text-sm transition flex items-center justify-center">1</button>
+            <button type="button" data-step="2" class="step-dot w-9 h-9 rounded-full font-semibold text-sm transition flex items-center justify-center">2</button>
+            <button type="button" data-step="3" class="step-dot w-9 h-9 rounded-full font-semibold text-sm transition flex items-center justify-center">3</button>
+
+            <button
+              id="nextStepBtn"
+              type="button"
+              class="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-35 disabled:cursor-not-allowed transition"
+              aria-label="Next instruction step"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+
+          <button
+            id="gotItBtn"
+            type="button"
+            class="px-6 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition"
+          >
+            Got it
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-App Confirmation Modal (Replaces native confirm()) -->
+    <div id="exitModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 animate-fade-in">
+        <h3 class="text-lg font-bold text-slate-900 mb-2">Leave current session?</h3>
+        <p class="text-sm text-slate-600 mb-5">Your current progress in this Detail Accuracy session will be lost.</p>
+        <div class="flex justify-end gap-2.5">
+          <button id="cancelExitBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">
+            Resume
+          </button>
+          <button id="confirmExitBtn" type="button" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition">
+            Exit to Menu
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // 1. CONFIGURATION & CONSTANTS
+      // =========================================================================
+      const LEVELS = {
+        1: {
+          id: 1,
+          name: 'Easy',
+          timeSec: 5,
+          questionCards: 1,
+          pauseOnFeedback: true,
+          isTest: false,
+          label: 'Level 1 — Easy (5s)'
+        },
+        2: {
+          id: 2,
+          name: 'Hard',
+          timeSec: 6,
+          questionCards: 2,
+          pauseOnFeedback: true,
+          isTest: false,
+          label: 'Level 2 — Hard (2 Cards · 6s)'
+        },
+        3: {
+          id: 3,
+          name: 'Test Mode',
+          timeSec: 1800, // 30 minutes overall exam timer
+          easyCount: 25,
+          hardCount: 25,
+          pauseOnFeedback: false,
+          isTest: true,
+          label: 'Test Mode — 25 Easy + 25 Hard (30 mins)'
+        }
+      };
+
+      const OPTION_KEYS = ['A', 'B', 'C', 'D'];
+
+      // Realistic ICAO 3-letter airline prefixes (including Australian & international carriers)
+      const CALLSIGN_PREFIXES = [
+        'QFA', 'VOZ', 'JST', 'RXA', 'ANZ', 'KLM', 'BAW', 'SIA', 'UAE', 'CPA',
+        'DLH', 'AFR', 'UAL', 'DAL', 'AAL', 'ANA', 'JAL', 'THA', 'MAS', 'EVA',
+        'QTR', 'ETD', 'SAS', 'SWR', 'IBE', 'FIN', 'NJS', 'QLK', 'FDX', 'UPS'
+      ];
+
+      const CODE_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'K', 'L', 'M', 'N', 'P', 'R', 'S', 'T', 'V', 'W'];
+
+      // Visually similar character pairs to make distractors realistically challenging
+      const CONFUSABLE_DIGITS = {
+        '0': ['8', '6', '9'],
+        '1': ['7', '4', '2'],
+        '2': ['5', '3', '7'],
+        '3': ['8', '2', '5'],
+        '4': ['1', '7', '9'],
+        '5': ['6', '2', '3'],
+        '6': ['8', '0', '5'],
+        '7': ['1', '4', '2'],
+        '8': ['0', '3', '6', '9'],
+        '9': ['8', '0', '4']
+      };
+
+      const CONFUSABLE_LETTERS = {
+        'A': ['H', 'R', 'V'],
+        'B': ['P', 'R', 'D'],
+        'C': ['G', 'O', 'E'],
+        'D': ['O', 'B', 'P'],
+        'E': ['F', 'C', 'B'],
+        'F': ['E', 'P', 'T'],
+        'G': ['C', 'Q', 'O'],
+        'H': ['N', 'M', 'K'],
+        'I': ['L', 'T', 'J'],
+        'J': ['I', 'L', 'U'],
+        'K': ['X', 'H', 'R'],
+        'L': ['I', 'T', 'E'],
+        'M': ['N', 'W', 'H'],
+        'N': ['M', 'H', 'K'],
+        'O': ['Q', 'D', 'C'],
+        'P': ['B', 'R', 'F'],
+        'Q': ['O', 'G', 'D'],
+        'R': ['B', 'P', 'K'],
+        'S': ['Z', 'C', 'G'],
+        'T': ['I', 'L', 'F'],
+        'U': ['V', 'W', 'J'],
+        'V': ['W', 'U', 'Y'],
+        'W': ['M', 'V', 'N'],
+        'X': ['K', 'Y', 'Z'],
+        'Y': ['V', 'X', 'T'],
+        'Z': ['S', 'X', 'N']
+      };
+
+      const WALKTHROUGH_STEPS = [
+        {
+          step: 1,
+          title: 'The question card',
+          paragraphs: [
+            'The plain black question card stays on the left. Each card has three lines: a callsign, an arrow with a 3-digit number and short code, then two groups of three digits.',
+            'Compare it against the four plain white option cards (A, B, C, and D) on the right.'
+          ],
+          renderVisual: () => `
+            <div class="w-full space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Question Card (Black)</div>
+              ${buildQuestionCardHTML({
+                callsign: 'QFA12',
+                arrow: '↑',
+                midNum: '200',
+                code: 'A14',
+                bot1: '090',
+                bot2: '350'
+              })}
+            </div>
+          `
+        },
+        {
+          step: 2,
+          title: 'Easy vs Hard mode',
+          paragraphs: [
+            'In <strong>Level 1 (Easy)</strong>, there is 1 black question card and you have <strong>5 seconds</strong> per question.',
+            'In <strong>Level 2 (Hard)</strong>, there are <strong>2 black question cards</strong> on the left and you have <strong>6 seconds</strong>. Only <strong>one</strong> of the four white options (A–D) matches either question card on every line.'
+          ],
+          renderVisual: () => `
+            <div class="w-full space-y-2.5">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Hard Mode: 2 Question Cards</div>
+              ${buildQuestionCardHTML({
+                callsign: 'QFA12',
+                arrow: '↑',
+                midNum: '200',
+                code: 'A14',
+                bot1: '090',
+                bot2: '350'
+              }, { badge: 'Card 1' })}
+              ${buildQuestionCardHTML({
+                callsign: 'VOZ48',
+                arrow: '↓',
+                midNum: '310',
+                code: 'C29',
+                bot1: '140',
+                bot2: '285'
+              }, { badge: 'Card 2' })}
+            </div>
+          `
+        },
+        {
+          step: 3,
+          title: 'Controls & Test Mode',
+          paragraphs: [
+            'Click a plain white option card, or press <strong>A, B, C, D</strong> (or keys <strong>1–4</strong>). Easy and Hard pause so you can verify your answer.',
+            '<strong>Test Mode</strong> gives you <strong>30 minutes</strong> total to complete <strong>50 questions</strong> (25 Easy followed by 25 Hard) with no pause between questions.'
+          ],
+          renderVisual: () => `
+            <div class="w-full space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Option Card (Plain White)</div>
+              ${buildOptionCardHTML({
+                callsign: 'QFA12',
+                arrow: '↑',
+                midNum: '200',
+                code: 'A14',
+                bot1: '090',
+                bot2: '350'
+              }, { label: 'A', keyHint: '1', isInteractive: false })}
+            </div>
+          `
+        }
+      ];
+
+      // =========================================================================
+      // 2. APPLICATION STATE
+      // =========================================================================
+      const state = {
+        screen: 'menu', // 'menu' | 'game' | 'results'
+        walkthroughStep: 1,
+        selectedLevel: 1,
+        totalRounds: 20,
+        soundEnabled: true,
+
+        // Active game state
+        currentRoundIndex: 0,
+        roundsData: [],
+        roundActive: false,
+        inFeedbackPause: false,
+        roundStartTime: 0,
+        testStartTime: 0,
+        testDurationMs: 1800 * 1000,
+        timerRafId: null,
+        pauseTimeoutId: null,
+        results: []
+      };
+
+      // =========================================================================
+      // 3. LIGHTWEIGHT WEB AUDIO FEEDBACK (No external URLs)
+      // =========================================================================
+      let audioCtx = null;
+
+      function ensureAudioCtx() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(type) {
+        if (!state.soundEnabled) return;
+        try {
+          ensureAudioCtx();
+          if (!audioCtx) return;
+
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          if (type === 'correct') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(660, now);
+            osc.frequency.exponentialRampToValueAtTime(880, now + 0.09);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.start(now);
+            osc.stop(now + 0.17);
+          } else if (type === 'wrong') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(160, now + 0.14);
+            gain.gain.setValueAtTime(0.1, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+            osc.start(now);
+            osc.stop(now + 0.21);
+          } else if (type === 'tap') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(520, now);
+            gain.gain.setValueAtTime(0.05, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+            osc.start(now);
+            osc.stop(now + 0.08);
+          } else if (type === 'timeout') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(190, now);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            osc.start(now);
+            osc.stop(now + 0.23);
+          }
+        } catch (err) {
+          // Gracefully ignore audio errors
+        }
+      }
+
+      // =========================================================================
+      // 4. RADAR CARD DATA & DISTRACTOR GENERATOR
+      // =========================================================================
+      function randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      function pickRandom(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+      }
+
+      function pad3(n) {
+        return String(n).padStart(3, '0');
+      }
+
+      function pad2(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      function mutateDigit(ch) {
+        const pool = CONFUSABLE_DIGITS[ch] || ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].filter(d => d !== ch);
+        return pickRandom(pool);
+      }
+
+      function mutateLetter(ch) {
+        const pool = CONFUSABLE_LETTERS[ch] || CODE_LETTERS.filter(l => l !== ch);
+        return pickRandom(pool);
+      }
+
+      function mutateStringAt(str, idx, isDigit) {
+        const orig = str[idx];
+        const next = isDigit ? mutateDigit(orig) : mutateLetter(orig);
+        return str.slice(0, idx) + next + str.slice(idx + 1);
+      }
+
+      function generateReferenceCard() {
+        const prefix = pickRandom(CALLSIGN_PREFIXES);
+        const csNum = pad2(randInt(10, 99));
+        const callsign = `${prefix}${csNum}`;
+
+        const arrow = Math.random() < 0.5 ? '↑' : '↓';
+        const midNum = pad3(randInt(8, 41) * 10);
+        const code = `${pickRandom(CODE_LETTERS)}${pad2(randInt(10, 99))}`;
+
+        const bot1 = pad3(randInt(4, 38) * 10 + (Math.random() < 0.4 ? 5 : 0));
+        const bot2 = pad3(randInt(12, 46) * 10 + (Math.random() < 0.4 ? 5 : 0));
+
+        return { callsign, arrow, midNum, code, bot1, bot2 };
+      }
+
+      function cardSignature(c) {
+        return `${c.callsign}|${c.arrow}|${c.midNum}|${c.code}|${c.bot1}|${c.bot2}`;
+      }
+
+      function createDistractor(ref, category) {
+        const copy = { ...ref };
+        let detail = '';
+
+        switch (category) {
+          case 'callsign': {
+            const idx = randInt(0, 4);
+            const isDigit = idx >= 3;
+            copy.callsign = mutateStringAt(ref.callsign, idx, isDigit);
+            detail = `Callsign changed (${ref.callsign} → ${copy.callsign})`;
+            break;
+          }
+          case 'arrow': {
+            copy.arrow = ref.arrow === '↑' ? '↓' : '↑';
+            detail = `Arrow flipped (${ref.arrow} → ${copy.arrow})`;
+            break;
+          }
+          case 'midNum': {
+            const idx = randInt(0, 2);
+            copy.midNum = mutateStringAt(ref.midNum, idx, true);
+            detail = `Middle number changed (${ref.midNum} → ${copy.midNum})`;
+            break;
+          }
+          case 'code': {
+            const idx = randInt(0, 2);
+            const isDigit = idx >= 1;
+            copy.code = mutateStringAt(ref.code, idx, isDigit);
+            detail = `Short code changed (${ref.code} → ${copy.code})`;
+            break;
+          }
+          case 'bot1': {
+            const idx = randInt(0, 2);
+            copy.bot1 = mutateStringAt(ref.bot1, idx, true);
+            detail = `Bottom-left number changed (${ref.bot1} → ${copy.bot1})`;
+            break;
+          }
+          case 'bot2': {
+            const idx = randInt(0, 2);
+            copy.bot2 = mutateStringAt(ref.bot2, idx, true);
+            detail = `Bottom-right number changed (${ref.bot2} → ${copy.bot2})`;
+            break;
+          }
+        }
+
+        return {
+          card: copy,
+          isCorrect: false,
+          mutationType: category,
+          mutationDetail: detail
+        };
+      }
+
+      function shuffleArray(arr) {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      }
+
+      function generateRound(cardCount = 1, partLabel = 'Easy') {
+        const refs = [generateReferenceCard()];
+        if (cardCount === 2) {
+          let second = generateReferenceCard();
+          let guard = 0;
+          while ((second.callsign === refs[0].callsign || cardSignature(second) === cardSignature(refs[0])) && guard < 20) {
+            second = generateReferenceCard();
+            guard++;
+          }
+          refs.push(second);
+        }
+
+        const matchedRefIndex = Math.floor(Math.random() * refs.length);
+        const matchedRef = refs[matchedRefIndex];
+
+        const usedSigs = new Set(refs.map(cardSignature));
+
+        const options = [
+          {
+            card: { ...matchedRef },
+            isCorrect: true,
+            sourceRefIndex: matchedRefIndex,
+            mutationType: 'none',
+            mutationDetail: refs.length === 2
+              ? `Exact match with Question Card ${matchedRefIndex + 1}`
+              : 'Exact match on every line'
+          }
+        ];
+
+        const allCategories = ['callsign', 'arrow', 'midNum', 'code', 'bot1', 'bot2'];
+        const chosenCategories = shuffleArray(allCategories).slice(0, 3);
+
+        const distractorSources = refs.length === 2
+          ? shuffleArray([0, 1, Math.floor(Math.random() * 2)])
+          : [0, 0, 0];
+
+        for (let i = 0; i < 3; i++) {
+          const srcIdx = distractorSources[i];
+          const srcCard = refs[srcIdx];
+          const cat = chosenCategories[i];
+
+          let distractor = createDistractor(srcCard, cat);
+          let guard = 0;
+          while (usedSigs.has(cardSignature(distractor.card)) && guard < 20) {
+            distractor = createDistractor(srcCard, cat);
+            guard++;
+          }
+          usedSigs.add(cardSignature(distractor.card));
+          distractor.sourceRefIndex = srcIdx;
+          if (refs.length === 2) {
+            distractor.mutationDetail = `Card ${srcIdx + 1}: ${distractor.mutationDetail}`;
+          }
+          options.push(distractor);
+        }
+
+        const shuffledOptions = shuffleArray(options);
+        const correctIndex = shuffledOptions.findIndex(o => o.isCorrect);
+
+        return {
+          refs,
+          matchedRefIndex,
+          partLabel,
+          options: shuffledOptions,
+          correctIndex
+        };
+      }
+
+      // =========================================================================
+      // 5. PLAIN BLACK QUESTION & PLAIN WHITE OPTION CARD RENDERERS
+      // =========================================================================
+      function buildQuestionCardHTML(card, opts = {}) {
+        const { badge = null, index = null } = opts;
+        const dataAttr = index !== null ? `data-ref-index="${index}"` : '';
+
+        return `
+          <div class="question-card px-5 py-4 w-full" ${dataAttr}>
+            ${badge ? `
+              <div class="absolute top-2.5 right-3 z-10">
+                <span class="px-2 py-0.5 rounded-md bg-white/15 border border-white/20 text-[10px] font-bold uppercase tracking-wider text-white/90">
+                  ${badge}
+                </span>
+              </div>
+            ` : ''}
+            <div class="radar-text font-bold text-[17px] sm:text-[18px] leading-[1.52] tracking-wide text-white">
+              <div>${card.callsign}</div>
+              <div>${card.arrow} ${card.midNum} ${card.code}</div>
+              <div>${card.bot1} ${card.bot2}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      function buildOptionCardHTML(card, opts = {}) {
+        const {
+          label = null,
+          keyHint = null,
+          index = null,
+          isInteractive = true
+        } = opts;
+
+        const dataAttr = index !== null ? `data-option-index="${index}"` : '';
+        const lockedClass = isInteractive ? '' : 'card-locked';
+
+        return `
+          <div class="option-card ${lockedClass} px-5 py-4 w-full" ${dataAttr} ${isInteractive ? 'role="button" tabindex="0"' : ''}>
+            ${label ? `
+              <div class="absolute top-2.5 right-3 z-10 flex items-center gap-1.5">
+                <span class="w-7 h-7 rounded-lg bg-slate-100 border border-slate-300 flex items-center justify-center text-xs font-extrabold text-slate-800">
+                  ${label}
+                </span>
+              </div>
+            ` : ''}
+            <div class="radar-text font-bold text-[17px] sm:text-[18px] leading-[1.52] tracking-wide text-slate-900">
+              <div>${card.callsign}</div>
+              <div>${card.arrow} ${card.midNum} ${card.code}</div>
+              <div>${card.bot1} ${card.bot2}</div>
+            </div>
+            ${keyHint ? `
+              <div class="absolute bottom-2 right-3 z-10 text-[10px] font-semibold text-slate-400 hidden sm:block">
+                Key ${label} / ${keyHint}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      // =========================================================================
+      // 6. DOM ELEMENTS
+      // =========================================================================
+      const el = {
+        headerTitle: document.getElementById('headerTitle'),
+        headerBadge: document.getElementById('headerBadge'),
+        headerInstructionsBtn: document.getElementById('headerInstructionsBtn'),
+        exitBtn: document.getElementById('exitBtn'),
+        soundToggleBtn: document.getElementById('soundToggleBtn'),
+        soundOnIcon: document.getElementById('soundOnIcon'),
+        soundOffIcon: document.getElementById('soundOffIcon'),
+
+        menuScreen: document.getElementById('menuScreen'),
+        roundsSelectorWrap: document.getElementById('roundsSelectorWrap'),
+        testFixedNote: document.getElementById('testFixedNote'),
+        levelBtns: document.querySelectorAll('.level-btn'),
+        roundsBtns: document.querySelectorAll('.rounds-btn'),
+        playBtn: document.getElementById('playBtn'),
+        openInstructionsBtn: document.getElementById('openInstructionsBtn'),
+
+        instructionsModal: document.getElementById('instructionsModal'),
+        closeInstructionsBtn: document.getElementById('closeInstructionsBtn'),
+        gotItBtn: document.getElementById('gotItBtn'),
+        walkthroughVisual: document.getElementById('walkthroughVisual'),
+        stepCounter: document.getElementById('stepCounter'),
+        stepTitle: document.getElementById('stepTitle'),
+        stepBody: document.getElementById('stepBody'),
+        prevStepBtn: document.getElementById('prevStepBtn'),
+        nextStepBtn: document.getElementById('nextStepBtn'),
+        stepDots: document.querySelectorAll('.step-dot'),
+
+        gameScreen: document.getElementById('gameScreen'),
+        roundLabel: document.getElementById('roundLabel'),
+        partBadge: document.getElementById('partBadge'),
+        liveScorePill: document.getElementById('liveScorePill'),
+        timerText: document.getElementById('timerText'),
+        timerBar: document.getElementById('timerBar'),
+        questionSideLabel: document.getElementById('questionSideLabel'),
+        referenceCardSlot: document.getElementById('referenceCardSlot'),
+        optionsGrid: document.getElementById('optionsGrid'),
+        modeHintLabel: document.getElementById('modeHintLabel'),
+        feedbackBanner: document.getElementById('feedbackBanner'),
+        feedbackIcon: document.getElementById('feedbackIcon'),
+        feedbackTitle: document.getElementById('feedbackTitle'),
+        feedbackSub: document.getElementById('feedbackSub'),
+        nextCardBtn: document.getElementById('nextCardBtn'),
+
+        resultsScreen: document.getElementById('resultsScreen'),
+        resultLevelBadge: document.getElementById('resultLevelBadge'),
+        statScore: document.getElementById('statScore'),
+        statAccuracy: document.getElementById('statAccuracy'),
+        statAvgTime: document.getElementById('statAvgTime'),
+        statFourthLabel: document.getElementById('statFourthLabel'),
+        statTimeouts: document.getElementById('statTimeouts'),
+        testSplitBanner: document.getElementById('testSplitBanner'),
+        testEasyScore: document.getElementById('testEasyScore'),
+        testHardScore: document.getElementById('testHardScore'),
+        errorBreakdown: document.getElementById('errorBreakdown'),
+        roundReviewList: document.getElementById('roundReviewList'),
+        playAgainBtn: document.getElementById('playAgainBtn'),
+        changeLevelBtn: document.getElementById('changeLevelBtn'),
+
+        exitModal: document.getElementById('exitModal'),
+        cancelExitBtn: document.getElementById('cancelExitBtn'),
+        confirmExitBtn: document.getElementById('confirmExitBtn')
+      };
+
+      // =========================================================================
+      // 7. INSTRUCTIONS MODAL & MENU UI
+      // =========================================================================
+      function openInstructionsModal() {
+        renderWalkthrough();
+        el.instructionsModal.classList.remove('hidden');
+      }
+
+      function closeInstructionsModal() {
+        el.instructionsModal.classList.add('hidden');
+      }
+
+      function renderWalkthrough() {
+        const data = WALKTHROUGH_STEPS[state.walkthroughStep - 1];
+        el.stepCounter.textContent = `${data.step} / 3`;
+        el.stepTitle.textContent = data.title;
+        el.stepBody.innerHTML = data.paragraphs.map(p => `<p>${p}</p>`).join('');
+        el.walkthroughVisual.innerHTML = data.renderVisual();
+
+        el.prevStepBtn.disabled = state.walkthroughStep === 1;
+        el.nextStepBtn.disabled = state.walkthroughStep === 3;
+
+        el.stepDots.forEach(dot => {
+          const stepNum = Number(dot.dataset.step);
+          if (stepNum === state.walkthroughStep) {
+            dot.className = 'step-dot w-9 h-9 rounded-full font-bold text-sm transition flex items-center justify-center bg-[#0052CC] text-white shadow-sm';
+          } else {
+            dot.className = 'step-dot w-9 h-9 rounded-full font-semibold text-sm transition flex items-center justify-center border border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+          }
+        });
+      }
+
+      function renderLevelAndRoundSelectors() {
+        const isTest = LEVELS[state.selectedLevel].isTest;
+
+        el.roundsSelectorWrap.classList.toggle('hidden', isTest);
+        el.testFixedNote.classList.toggle('hidden', !isTest);
+
+        el.levelBtns.forEach(btn => {
+          const lvl = Number(btn.dataset.level);
+          if (lvl === state.selectedLevel) {
+            btn.className = 'level-btn text-left p-4 rounded-xl border-2 border-[#0052CC] bg-[#0052CC] text-white shadow-sm transition';
+          } else {
+            btn.className = 'level-btn text-left p-4 rounded-xl border border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50 transition';
+          }
+        });
+
+        el.roundsBtns.forEach(btn => {
+          const r = Number(btn.dataset.rounds);
+          if (r === state.totalRounds) {
+            btn.className = 'rounds-btn px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-white transition';
+          } else {
+            btn.className = 'rounds-btn px-2.5 py-1 rounded-lg font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition';
+          }
+        });
+      }
+
+      function showScreen(screenName) {
+        stopTimers();
+        state.screen = screenName;
+
+        el.menuScreen.classList.toggle('hidden', screenName !== 'menu');
+        el.gameScreen.classList.toggle('hidden', screenName !== 'game');
+        el.resultsScreen.classList.toggle('hidden', screenName !== 'results');
+
+        if (screenName === 'menu') {
+          el.headerTitle.textContent = 'Detail Accuracy';
+          el.headerBadge.classList.add('hidden');
+          el.exitBtn.classList.add('hidden');
+          el.headerInstructionsBtn.classList.remove('hidden');
+        } else if (screenName === 'game') {
+          const lvl = LEVELS[state.selectedLevel];
+          el.headerTitle.textContent = 'Detail Accuracy';
+          el.headerBadge.textContent = lvl.isTest ? 'Test Mode · 30m' : `Level ${lvl.id} · ${lvl.name}`;
+          el.headerBadge.classList.remove('hidden');
+          el.exitBtn.textContent = 'Exit';
+          el.exitBtn.classList.remove('hidden');
+          el.headerInstructionsBtn.classList.add('hidden');
+        } else if (screenName === 'results') {
+          const lvl = LEVELS[state.selectedLevel];
+          el.headerTitle.textContent = 'Results: Detail Accuracy';
+          el.headerBadge.textContent = lvl.isTest ? 'Test Mode' : `Level ${lvl.id} · ${lvl.name}`;
+          el.headerBadge.classList.remove('hidden');
+          el.exitBtn.textContent = 'Menu';
+          el.exitBtn.classList.remove('hidden');
+          el.headerInstructionsBtn.classList.remove('hidden');
+        }
+      }
+
+      // =========================================================================
+      // 8. GAMEPLAY ENGINE
+      // =========================================================================
+      function formatMMSS(ms) {
+        const totalSec = Math.max(0, Math.ceil(ms / 1000));
+        const m = Math.floor(totalSec / 60);
+        const s = totalSec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function stopTimers() {
+        if (state.timerRafId) {
+          cancelAnimationFrame(state.timerRafId);
+          state.timerRafId = null;
+        }
+        if (state.pauseTimeoutId) {
+          clearTimeout(state.pauseTimeoutId);
+          state.pauseTimeoutId = null;
+        }
+      }
+
+      function startGame() {
+        ensureAudioCtx();
+        stopTimers();
+        closeInstructionsModal();
+
+        const lvl = LEVELS[state.selectedLevel];
+        state.currentRoundIndex = 0;
+        state.results = [];
+        state.inFeedbackPause = false;
+
+        if (lvl.isTest) {
+          const easyRounds = Array.from({ length: lvl.easyCount }, () => generateRound(1, 'Easy'));
+          const hardRounds = Array.from({ length: lvl.hardCount }, () => generateRound(2, 'Hard'));
+          state.roundsData = [...easyRounds, ...hardRounds];
+          state.testDurationMs = lvl.timeSec * 1000;
+          state.testStartTime = performance.now();
+        } else {
+          state.roundsData = Array.from({ length: state.totalRounds }, () =>
+            generateRound(lvl.questionCards, lvl.name)
+          );
+        }
+
+        el.liveScorePill.classList.toggle('hidden', lvl.isTest);
+        el.partBadge.classList.toggle('hidden', !lvl.isTest);
+        el.modeHintLabel.textContent = lvl.isTest
+          ? 'Test Mode — 30 min exam, no pause'
+          : 'Pauses after each card';
+
+        showScreen('game');
+
+        if (lvl.isTest) {
+          startTestOverallTimer();
+        }
+        loadRound(0);
+      }
+
+      function startTestOverallTimer() {
+        el.timerBar.style.width = '100%';
+        el.timerBar.className = 'h-full bg-[#0052CC] rounded-full transition-colors duration-150';
+
+        function tickTest(now) {
+          if (state.screen !== 'game') return;
+          const elapsed = now - state.testStartTime;
+          const remaining = Math.max(0, state.testDurationMs - elapsed);
+          const pct = (remaining / state.testDurationMs) * 100;
+
+          el.timerBar.style.width = `${pct}%`;
+          el.timerText.textContent = formatMMSS(remaining);
+
+          if (remaining <= 180000) {
+            el.timerBar.className = 'h-full bg-red-500 rounded-full transition-colors duration-150';
+            el.timerText.className = 'text-sm sm:text-base font-bold text-red-600 tabular-nums min-w-[54px] text-right';
+          } else if (remaining <= 600000) {
+            el.timerBar.className = 'h-full bg-amber-500 rounded-full transition-colors duration-150';
+            el.timerText.className = 'text-sm sm:text-base font-bold text-amber-600 tabular-nums min-w-[54px] text-right';
+          } else {
+            el.timerText.className = 'text-sm sm:text-base font-bold text-slate-700 tabular-nums min-w-[54px] text-right';
+          }
+
+          if (remaining <= 0) {
+            handleTestTimeExpired();
+          } else {
+            state.timerRafId = requestAnimationFrame(tickTest);
+          }
+        }
+
+        state.timerRafId = requestAnimationFrame(tickTest);
+      }
+
+      function handleTestTimeExpired() {
+        state.roundActive = false;
+        stopTimers();
+        playTone('timeout');
+
+        for (let i = state.results.length; i < state.roundsData.length; i++) {
+          const round = state.roundsData[i];
+          state.results.push({
+            roundNumber: i + 1,
+            partLabel: round.partLabel,
+            ref: round.refs[round.matchedRefIndex],
+            refs: round.refs,
+            correctKey: OPTION_KEYS[round.correctIndex],
+            chosenKey: null,
+            chosenCard: null,
+            isCorrect: false,
+            timedOut: true,
+            reactionMs: 0,
+            errorType: 'timeout',
+            errorDetail: '30-minute exam timer expired'
+          });
+        }
+        finishGame();
+      }
+
+      function loadRound(index) {
+        const lvl = LEVELS[state.selectedLevel];
+        if (!lvl.isTest) {
+          stopTimers();
+        } else if (state.pauseTimeoutId) {
+          clearTimeout(state.pauseTimeoutId);
+          state.pauseTimeoutId = null;
+        }
+
+        const total = state.roundsData.length;
+        if (index >= total) {
+          finishGame();
+          return;
+        }
+
+        state.currentRoundIndex = index;
+        state.roundActive = true;
+        state.inFeedbackPause = false;
+        state.roundStartTime = performance.now();
+
+        const round = state.roundsData[index];
+
+        el.roundLabel.textContent = `Question ${index + 1} / ${total}`;
+        const correctSoFar = state.results.filter(r => r.isCorrect).length;
+        el.liveScorePill.textContent = `Score: ${correctSoFar}`;
+        el.feedbackBanner.classList.add('hidden');
+
+        if (lvl.isTest) {
+          if (index < lvl.easyCount) {
+            el.partBadge.textContent = `Part 1: Easy (${index + 1}/${lvl.easyCount})`;
+            el.partBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-[#0052CC] border border-blue-200';
+          } else {
+            el.partBadge.textContent = `Part 2: Hard (${index - lvl.easyCount + 1}/${lvl.hardCount})`;
+            el.partBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-900 text-white border border-slate-800';
+          }
+        }
+
+        const isDual = round.refs.length === 2;
+        el.questionSideLabel.textContent = isDual ? 'Question Cards (Match Either)' : 'Question Card';
+        el.referenceCardSlot.innerHTML = round.refs.map((refCard, idx) =>
+          buildQuestionCardHTML(refCard, {
+            badge: isDual ? `Card ${idx + 1}` : null,
+            index: idx
+          })
+        ).join('');
+
+        el.optionsGrid.innerHTML = round.options.map((opt, idx) =>
+          buildOptionCardHTML(opt.card, {
+            label: OPTION_KEYS[idx],
+            keyHint: String(idx + 1),
+            index: idx,
+            isInteractive: true
+          })
+        ).join('');
+
+        el.optionsGrid.querySelectorAll('[data-option-index]').forEach(cardEl => {
+          cardEl.addEventListener('click', () => {
+            const idx = Number(cardEl.dataset.optionIndex);
+            handleAnswer(idx);
+          });
+        });
+
+        if (!lvl.isTest) {
+          const durationMs = lvl.timeSec * 1000;
+          el.timerBar.style.width = '100%';
+          el.timerBar.className = 'h-full bg-[#0052CC] rounded-full transition-colors duration-150';
+          el.timerText.textContent = `${lvl.timeSec.toFixed(1)}s`;
+          el.timerText.className = 'text-sm sm:text-base font-bold text-slate-700 tabular-nums min-w-[54px] text-right';
+
+          function tick(now) {
+            if (!state.roundActive) return;
+            const elapsed = now - state.roundStartTime;
+            const remaining = Math.max(0, durationMs - elapsed);
+            const pct = (remaining / durationMs) * 100;
+
+            el.timerBar.style.width = `${pct}%`;
+            el.timerText.textContent = `${(remaining / 1000).toFixed(1)}s`;
+
+            if (pct <= 25) {
+              el.timerBar.className = 'h-full bg-red-500 rounded-full transition-colors duration-150';
+              el.timerText.className = 'text-sm sm:text-base font-bold text-red-600 tabular-nums min-w-[54px] text-right';
+            } else if (pct <= 50) {
+              el.timerBar.className = 'h-full bg-amber-500 rounded-full transition-colors duration-150';
+              el.timerText.className = 'text-sm sm:text-base font-bold text-amber-600 tabular-nums min-w-[54px] text-right';
+            }
+
+            if (remaining <= 0) {
+              handleTimeout();
+            } else {
+              state.timerRafId = requestAnimationFrame(tick);
+            }
+          }
+
+          state.timerRafId = requestAnimationFrame(tick);
+        }
+      }
+
+      function handleAnswer(chosenIndex) {
+        if (!state.roundActive || state.screen !== 'game') return;
+
+        state.roundActive = false;
+        const lvl = LEVELS[state.selectedLevel];
+        if (!lvl.isTest) {
+          stopTimers();
+        }
+
+        const round = state.roundsData[state.currentRoundIndex];
+        const reactionMs = lvl.isTest
+          ? (performance.now() - state.roundStartTime)
+          : Math.min(lvl.timeSec * 1000, performance.now() - state.roundStartTime);
+        const chosenOption = round.options[chosenIndex];
+        const isCorrect = chosenIndex === round.correctIndex;
+
+        state.results.push({
+          roundNumber: state.currentRoundIndex + 1,
+          partLabel: round.partLabel,
+          ref: round.refs[round.matchedRefIndex],
+          refs: round.refs,
+          correctKey: OPTION_KEYS[round.correctIndex],
+          chosenKey: OPTION_KEYS[chosenIndex],
+          chosenCard: chosenOption.card,
+          isCorrect,
+          timedOut: false,
+          reactionMs,
+          errorType: isCorrect ? null : chosenOption.mutationType,
+          errorDetail: chosenOption.mutationDetail
+        });
+
+        const cardNodes = el.optionsGrid.querySelectorAll('[data-option-index]');
+        cardNodes.forEach(node => node.classList.add('card-locked'));
+
+        if (!lvl.pauseOnFeedback) {
+          playTone('tap');
+          if (cardNodes[chosenIndex]) {
+            cardNodes[chosenIndex].classList.add('card-tap-flash');
+          }
+          state.pauseTimeoutId = setTimeout(() => {
+            loadRound(state.currentRoundIndex + 1);
+          }, 110);
+          return;
+        }
+
+        state.inFeedbackPause = true;
+        playTone(isCorrect ? 'correct' : 'wrong');
+
+        if (round.refs.length === 2) {
+          const refNodes = el.referenceCardSlot.querySelectorAll('[data-ref-index]');
+          refNodes.forEach((node, idx) => {
+            if (idx === round.matchedRefIndex) {
+              node.classList.add('card-correct');
+            } else {
+              node.classList.add('card-dimmed');
+            }
+          });
+        }
+
+        cardNodes.forEach((node, idx) => {
+          if (idx === round.correctIndex) {
+            node.classList.add('card-correct');
+          } else if (idx === chosenIndex && !isCorrect) {
+            node.classList.add('card-wrong');
+          } else {
+            node.classList.add('card-dimmed');
+          }
+        });
+
+        const correctSoFar = state.results.filter(r => r.isCorrect).length;
+        el.liveScorePill.textContent = `Score: ${correctSoFar}`;
+
+        const matchNote = round.refs.length === 2
+          ? ` (matched Card ${round.matchedRefIndex + 1})`
+          : '';
+
+        showFeedbackBanner(
+          isCorrect ? 'correct' : 'wrong',
+          isCorrect
+            ? `Correct! Option ${OPTION_KEYS[chosenIndex]}${matchNote}`
+            : `Incorrect — You picked ${OPTION_KEYS[chosenIndex]}, correct was ${OPTION_KEYS[round.correctIndex]}${matchNote}`,
+          isCorrect
+            ? `Answered in ${(reactionMs / 1000).toFixed(2)}s`
+            : chosenOption.mutationDetail
+        );
+      }
+
+      function handleTimeout() {
+        if (!state.roundActive || state.screen !== 'game') return;
+
+        state.roundActive = false;
+        stopTimers();
+
+        const lvl = LEVELS[state.selectedLevel];
+        const round = state.roundsData[state.currentRoundIndex];
+
+        state.results.push({
+          roundNumber: state.currentRoundIndex + 1,
+          partLabel: round.partLabel,
+          ref: round.refs[round.matchedRefIndex],
+          refs: round.refs,
+          correctKey: OPTION_KEYS[round.correctIndex],
+          chosenKey: null,
+          chosenCard: null,
+          isCorrect: false,
+          timedOut: true,
+          reactionMs: lvl.timeSec * 1000,
+          errorType: 'timeout',
+          errorDetail: 'Time expired before selecting an option'
+        });
+
+        playTone('timeout');
+
+        const cardNodes = el.optionsGrid.querySelectorAll('[data-option-index]');
+        cardNodes.forEach(node => node.classList.add('card-locked'));
+
+        if (!lvl.pauseOnFeedback) {
+          cardNodes.forEach(node => node.classList.add('card-vanished'));
+          state.pauseTimeoutId = setTimeout(() => {
+            loadRound(state.currentRoundIndex + 1);
+          }, 180);
+          return;
+        }
+
+        state.inFeedbackPause = true;
+
+        if (round.refs.length === 2) {
+          const refNodes = el.referenceCardSlot.querySelectorAll('[data-ref-index]');
+          refNodes.forEach((node, idx) => {
+            if (idx === round.matchedRefIndex) {
+              node.classList.add('card-correct');
+            } else {
+              node.classList.add('card-dimmed');
+            }
+          });
+        }
+
+        cardNodes.forEach((node, idx) => {
+          if (idx === round.correctIndex) {
+            node.classList.add('card-correct');
+          } else {
+            node.classList.add('card-vanished');
+          }
+        });
+
+        const matchNote = round.refs.length === 2
+          ? ` (matched Card ${round.matchedRefIndex + 1})`
+          : '';
+
+        showFeedbackBanner(
+          'timeout',
+          `Time's up! The matching card was Option ${OPTION_KEYS[round.correctIndex]}${matchNote}`,
+          'Each card disappears when its timer runs out.'
+        );
+      }
+
+      function showFeedbackBanner(type, title, subtitle) {
+        el.feedbackBanner.classList.remove('hidden');
+        el.feedbackTitle.textContent = title;
+        el.feedbackSub.textContent = subtitle;
+        const isLastQuestion = state.currentRoundIndex >= state.roundsData.length - 1;
+        el.nextCardBtn.textContent = isLastQuestion ? 'View Results (Space)' : 'Next Card (Space)';
+
+        if (type === 'correct') {
+          el.feedbackBanner.className = 'w-full rounded-xl px-4 py-3 border border-emerald-200 bg-emerald-50 text-emerald-900 flex flex-wrap items-center justify-between gap-3 animate-fade-in';
+          el.feedbackIcon.className = 'w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 font-bold text-sm';
+          el.feedbackIcon.textContent = '✓';
+        } else if (type === 'wrong') {
+          el.feedbackBanner.className = 'w-full rounded-xl px-4 py-3 border border-red-200 bg-red-50 text-red-900 flex flex-wrap items-center justify-between gap-3 animate-fade-in';
+          el.feedbackIcon.className = 'w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center shrink-0 font-bold text-sm';
+          el.feedbackIcon.textContent = '✕';
+        } else {
+          el.feedbackBanner.className = 'w-full rounded-xl px-4 py-3 border border-amber-200 bg-amber-50 text-amber-900 flex flex-wrap items-center justify-between gap-3 animate-fade-in';
+          el.feedbackIcon.className = 'w-7 h-7 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0 font-bold text-sm';
+          el.feedbackIcon.textContent = '!';
+        }
+      }
+
+      // =========================================================================
+      // 9. RESULTS & DIAGNOSTIC BREAKDOWN
+      // =========================================================================
+      function finishGame() {
+        stopTimers();
+        showScreen('results');
+
+        const lvl = LEVELS[state.selectedLevel];
+        el.resultLevelBadge.textContent = lvl.label;
+
+        const total = state.results.length;
+        const correctCount = state.results.filter(r => r.isCorrect).length;
+        const timeoutCount = state.results.filter(r => r.timedOut).length;
+        const accuracy = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+
+        const answered = state.results.filter(r => !r.timedOut);
+        const avgTimeSec = answered.length > 0
+          ? (answered.reduce((acc, r) => acc + r.reactionMs, 0) / answered.length / 1000)
+          : 0;
+
+        el.statScore.textContent = `${correctCount} / ${total}`;
+        el.statAccuracy.textContent = `${accuracy}%`;
+        el.statAvgTime.textContent = answered.length > 0 ? `${avgTimeSec.toFixed(2)}s` : '—';
+
+        if (lvl.isTest) {
+          const elapsedMs = Math.min(state.testDurationMs, performance.now() - state.testStartTime);
+          el.statFourthLabel.textContent = 'Total Time';
+          el.statTimeouts.textContent = formatMMSS(elapsedMs);
+          el.statTimeouts.className = 'text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1 tabular-nums';
+
+          const easyRes = state.results.filter(r => r.partLabel === 'Easy');
+          const hardRes = state.results.filter(r => r.partLabel === 'Hard');
+          const easyCorrect = easyRes.filter(r => r.isCorrect).length;
+          const hardCorrect = hardRes.filter(r => r.isCorrect).length;
+          el.testEasyScore.textContent = `${easyCorrect} / ${lvl.easyCount}`;
+          el.testHardScore.textContent = `${hardCorrect} / ${lvl.hardCount}`;
+          el.testSplitBanner.classList.remove('hidden');
+        } else {
+          el.statFourthLabel.textContent = 'Timeouts';
+          el.statTimeouts.textContent = String(timeoutCount);
+          el.statTimeouts.className = 'text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1 tabular-nums';
+          el.testSplitBanner.classList.add('hidden');
+        }
+
+        if (total > 0) {
+          window.ATCScore.offer({
+            gameId: 'accuracy',
+            score: (correctCount / total) * 100,
+            rawScore: `${correctCount}/${total}`,
+            duration: lvl.isTest ? formatMMSS(Math.min(state.testDurationMs, performance.now() - state.testStartTime)) : '',
+            notes: lvl.label
+          });
+        }
+
+        const errorLabels = {
+          callsign: 'Callsign (Line 1)',
+          arrow: 'Arrow Direction (Line 2)',
+          midNum: 'Middle Number (Line 2)',
+          code: 'Short Code (Line 2)',
+          bot1: 'Bottom-Left Digits (Line 3)',
+          bot2: 'Bottom-Right Digits (Line 3)',
+          timeout: 'Ran Out of Time'
+        };
+
+        const errorCounts = {};
+        state.results.forEach(r => {
+          if (!r.isCorrect && r.errorType) {
+            errorCounts[r.errorType] = (errorCounts[r.errorType] || 0) + 1;
+          }
+        });
+
+        const entries = Object.entries(errorCounts).sort((a, b) => b[1] - a[1]);
+        if (entries.length === 0) {
+          el.errorBreakdown.innerHTML = `
+            <div class="h-full flex flex-col items-center justify-center text-center py-6 px-3">
+              <div class="w-11 h-11 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-lg mb-2">✓</div>
+              <div class="font-bold text-slate-800">Flawless Accuracy!</div>
+              <p class="text-xs text-slate-500 mt-1">You spotted every single detail without a single miss.</p>
+            </div>
+          `;
+        } else {
+          const maxCount = entries[0][1];
+          el.errorBreakdown.innerHTML = entries.map(([type, count]) => {
+            const pct = Math.round((count / maxCount) * 100);
+            return `
+              <div>
+                <div class="flex justify-between text-xs font-medium text-slate-700 mb-1">
+                  <span>${errorLabels[type] || type}</span>
+                  <span class="font-bold text-slate-900">${count} miss${count > 1 ? 'es' : ''}</span>
+                </div>
+                <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                  <div class="h-full ${type === 'timeout' ? 'bg-amber-500' : 'bg-red-500'} rounded-full" style="width: ${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        el.roundReviewList.innerHTML = state.results.map(r => {
+          const badge = r.isCorrect
+            ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">Correct</span>`
+            : r.timedOut
+              ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">Timeout</span>`
+              : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">Wrong (${r.chosenKey} → ${r.correctKey})</span>`;
+
+          const partTag = lvl.isTest
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${r.partLabel === 'Easy' ? 'bg-blue-50 text-[#0052CC]' : 'bg-slate-200 text-slate-800'}">${r.partLabel}</span>`
+            : '';
+
+          return `
+            <div class="bg-white border border-slate-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-bold text-slate-400 tabular-nums">#${r.roundNumber}</span>
+                  ${partTag}
+                  <span class="text-xs font-bold text-slate-800 font-mono">${r.ref.callsign} · ${r.ref.arrow}${r.ref.midNum} ${r.ref.code} · ${r.ref.bot1} ${r.ref.bot2}</span>
+                </div>
+                <div class="text-xs text-slate-500 mt-1">${r.errorDetail}</div>
+              </div>
+              <div class="flex items-center gap-2.5 shrink-0">
+                <span class="text-xs font-semibold text-slate-400 tabular-nums">${r.reactionMs > 0 ? (r.reactionMs / 1000).toFixed(2) + 's' : '—'}</span>
+                ${badge}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // =========================================================================
+      // 10. EVENT LISTENERS & KEYBOARD CONTROLS
+      // =========================================================================
+      el.openInstructionsBtn.addEventListener('click', openInstructionsModal);
+      el.headerInstructionsBtn.addEventListener('click', openInstructionsModal);
+      el.closeInstructionsBtn.addEventListener('click', closeInstructionsModal);
+      el.gotItBtn.addEventListener('click', closeInstructionsModal);
+
+      // Close instructions modal when clicking backdrop
+      el.instructionsModal.addEventListener('click', (e) => {
+        if (e.target === el.instructionsModal) {
+          closeInstructionsModal();
+        }
+      });
+
+      el.prevStepBtn.addEventListener('click', () => {
+        if (state.walkthroughStep > 1) {
+          state.walkthroughStep--;
+          renderWalkthrough();
+        }
+      });
+
+      el.nextStepBtn.addEventListener('click', () => {
+        if (state.walkthroughStep < 3) {
+          state.walkthroughStep++;
+          renderWalkthrough();
+        }
+      });
+
+      el.stepDots.forEach(dot => {
+        dot.addEventListener('click', () => {
+          state.walkthroughStep = Number(dot.dataset.step);
+          renderWalkthrough();
+        });
+      });
+
+      el.levelBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedLevel = Number(btn.dataset.level);
+          renderLevelAndRoundSelectors();
+        });
+      });
+
+      el.roundsBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.totalRounds = Number(btn.dataset.rounds);
+          renderLevelAndRoundSelectors();
+        });
+      });
+
+      el.playBtn.addEventListener('click', startGame);
+      el.playAgainBtn.addEventListener('click', startGame);
+      el.changeLevelBtn.addEventListener('click', () => showScreen('menu'));
+
+      el.nextCardBtn.addEventListener('click', () => {
+        if (state.inFeedbackPause) {
+          loadRound(state.currentRoundIndex + 1);
+        }
+      });
+
+      // Sound Toggle
+      el.soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        el.soundOnIcon.classList.toggle('hidden', !state.soundEnabled);
+        el.soundOffIcon.classList.toggle('hidden', state.soundEnabled);
+      });
+
+      // Exit Button & Modal
+      el.exitBtn.addEventListener('click', () => {
+        if (state.screen === 'game') {
+          el.exitModal.classList.remove('hidden');
+        } else {
+          showScreen('menu');
+        }
+      });
+
+      el.cancelExitBtn.addEventListener('click', () => {
+        el.exitModal.classList.add('hidden');
+      });
+
+      el.confirmExitBtn.addEventListener('click', () => {
+        el.exitModal.classList.add('hidden');
+        showScreen('menu');
+      });
+
+      // Global Keyboard Shortcuts (A/B/C/D, 1/2/3/4, Space/Enter to skip feedback pause)
+      window.addEventListener('keydown', (e) => {
+        if (!el.exitModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') el.exitModal.classList.add('hidden');
+          return;
+        }
+
+        if (!el.instructionsModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') {
+            closeInstructionsModal();
+          } else if (e.key === 'ArrowLeft' && state.walkthroughStep > 1) {
+            state.walkthroughStep--;
+            renderWalkthrough();
+          } else if (e.key === 'ArrowRight' && state.walkthroughStep < 3) {
+            state.walkthroughStep++;
+            renderWalkthrough();
+          }
+          return;
+        }
+
+        if (state.screen !== 'game') return;
+
+        const key = e.key.toUpperCase();
+
+        if (state.roundActive) {
+          const map = { 'A': 0, 'B': 1, 'C': 2, 'D': 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+          if (key in map) {
+            e.preventDefault();
+            handleAnswer(map[key]);
+          }
+        } else if (state.inFeedbackPause && (e.code === 'Space' || e.key === 'Enter')) {
+          e.preventDefault();
+          loadRound(state.currentRoundIndex + 1);
+        }
+      });
+
+      // =========================================================================
+      // 11. INITIALIZATION
+      // =========================================================================
+      renderWalkthrough();
+      renderLevelAndRoundSelectors();
+      showScreen('menu');
+    })();
+  </script>
+<!-- ==================== ATC SCORE SYNC (paste just before </body>) ==================== -->
+<!-- At game over, call (saves automatically): window.ATCScore.offer({ gameId: 'spatial', score: 87.5, rawScore: '28/32', duration: '05:10', notes: 'Full test' }) -->
+<!-- gameId must be one of: behavioural | relationships | radar | accuracy | coded | spatial | diffdash -->
+<style>
+  #atc-score-panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0d1526; color: #e2e8f0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
+  #atc-score-panel * { box-sizing: border-box; }
+  #atc-score-panel [hidden] { display: none !important; }
+  #atc-score-panel .atc-title { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399; }
+  #atc-score-panel .atc-summary { margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #fff; }
+  #atc-score-panel .atc-summary span { font-size: 13px; font-weight: 500; color: #94a3b8; margin-left: 6px; }
+  #atc-score-panel label { display: block; margin-bottom: 4px; font-size: 12px; color: #cbd5e1; }
+  #atc-score-panel input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #67e8f9; font: 600 14px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+  #atc-score-panel input:focus { outline: none; border-color: #06b6d4; }
+  #atc-score-panel .atc-actions { display: flex; gap: 8px; margin-top: 12px; }
+  #atc-score-panel button { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: transparent; color: #cbd5e1; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+  #atc-score-panel button.atc-primary { border-color: #10b981; background: #10b981; color: #022c22; }
+  #atc-score-panel button:disabled { opacity: 0.6; cursor: default; }
+  #atc-score-panel .atc-status { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
+  #atc-score-panel .atc-status.atc-error { color: #fca5a5; }
+  #atc-score-panel .atc-status.atc-ok { color: #6ee7b7; }
+</style>
+<script>
+  (function () {
+    const SCORES_API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+    const CALLSIGN_KEY = 'atc_callsign';
+
+    function readCallsign() {
+      try { return JSON.parse(window.localStorage.getItem(CALLSIGN_KEY) || '""'); } catch (e) { return ''; }
+    }
+
+    function writeCallsign(value) {
+      try { window.localStorage.setItem(CALLSIGN_KEY, JSON.stringify(value)); } catch (e) {}
+    }
+
+    function sanitizeCallsign(value) {
+      return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    // Saves the result as soon as the game ends. The player never types or changes the score;
+    // they are only asked for a callsign the first time, if this browser doesn't know one yet.
+    function offer(result) {
+      if (!/^https?:\/\//.test(SCORES_API_URL)) {
+        console.warn('ATCScore: SCORES_API_URL is not set, so this score was not saved.');
+        return;
+      }
+      const score = Math.round(Math.max(0, Math.min(100, Number(result.score) || 0)) * 10) / 10;
+
+      const old = document.getElementById('atc-score-panel');
+      if (old) old.remove();
+
+      const panel = el('div');
+      panel.id = 'atc-score-panel';
+      panel.setAttribute('role', 'status');
+      panel.setAttribute('aria-label', 'Leaderboard save');
+
+      const summary = el('p', 'atc-summary', score + '%');
+      if (result.rawScore) summary.appendChild(el('span', '', String(result.rawScore)));
+      const status = el('p', 'atc-status');
+      status.setAttribute('aria-live', 'polite');
+      const actions = el('div', 'atc-actions');
+      const saveBtn = el('button', 'atc-primary', 'Save');
+      saveBtn.type = 'button';
+      actions.append(saveBtn);
+
+      let input = null;
+      const known = sanitizeCallsign(readCallsign());
+      panel.append(el('p', 'atc-title', 'Leaderboard'), summary);
+      if (known.length < 2) {
+        const label = el('label', '', 'Your Callsign (asked once)');
+        label.htmlFor = 'atc-score-callsign';
+        input = el('input');
+        input.id = 'atc-score-callsign';
+        input.maxLength = 16;
+        input.autocomplete = 'off';
+        input.placeholder = 'e.g. QFA-12';
+        panel.append(label, input, actions);
+      } else {
+        actions.hidden = true;
+        panel.append(actions);
+      }
+      panel.append(status);
+      document.body.appendChild(panel);
+
+      function setStatus(text, tone) {
+        status.textContent = text;
+        status.className = 'atc-status' + (tone ? ' atc-' + tone : '');
+      }
+
+      let saving = false;
+      async function save() {
+        if (saving) return;
+        const callsign = input ? sanitizeCallsign(input.value) : known;
+        if (callsign.length < 2) {
+          setStatus('Callsign must be 2-16 letters, numbers or hyphens.', 'error');
+          if (input) input.focus();
+          return;
+        }
+        writeCallsign(callsign);
+        saving = true;
+        saveBtn.disabled = true;
+        if (input) input.disabled = true;
+        setStatus('Saving for ' + callsign + '...');
+        try {
+          // No Content-Type header: keeps this a "simple" request so Apps Script needs no CORS preflight.
+          const res = await fetch(SCORES_API_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              callsign: callsign,
+              gameId: result.gameId,
+              score: score,
+              rawScore: result.rawScore || '',
+              duration: result.duration || '',
+              notes: result.notes || '',
+              playerKey: window.atcPlayerKey(),
+              source: 'auto'
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Save failed');
+          actions.hidden = true;
+          setStatus('Saved for ' + callsign + '.', 'ok');
+          setTimeout(() => panel.remove(), 3000);
+        } catch (err) {
+          console.error('ATCScore save failed:', err);
+          setStatus('Could not save: ' + err.message, 'error');
+          saveBtn.textContent = 'Try again';
+          saveBtn.disabled = false;
+          actions.hidden = false;
+          if (input) input.disabled = false;
+        } finally {
+          saving = false;
+        }
+      }
+
+      if (input) {
+        // Keep typing in the callsign box from triggering the game's keyboard shortcuts.
+        ['keydown', 'keyup', 'keypress'].forEach(type => {
+          input.addEventListener(type, (e) => {
+            e.stopPropagation();
+            if (type === 'keydown' && e.key === 'Enter') save();
+          });
+        });
+        input.addEventListener('input', () => { input.value = sanitizeCallsign(input.value); });
+        setTimeout(() => input.focus(), 50);
+      }
+      saveBtn.addEventListener('click', save);
+      if (!input) save();
+    }
+
+    window.ATCScore = { offer: offer };
+  })();
+</script>
+<!-- ==================== END ATC SCORE SYNC ==================== -->
+</body>
+</html>

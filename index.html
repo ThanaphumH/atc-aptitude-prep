@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATC // APTITUDE COMMAND</title>
+
+  <!-- Fonts: Inter for UI clarity, JetBrains Mono for ATC telemetry -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            radar: {
+              bg: '#070c17',
+              panel: '#0d1526',
+              card: '#111c33',
+              border: '#1e293b',
+              cyan: '#22d3ee',
+              green: '#10b981',
+              amber: '#f59e0b',
+              red: '#ef4444',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Deep obsidian ATC radar console grid */
+    body {
+      background-color: #070c17;
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(34, 211, 238, 0.07), transparent 55%),
+        linear-gradient(to right, rgba(34, 211, 238, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(34, 211, 238, 0.035) 1px, transparent 1px);
+      background-size: 100% 100%, 36px 36px, 36px 36px;
+      color: #e2e8f0;
+    }
+
+    /* Sleek dark scrollbars */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #070c17; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    /* Radar live-sync ping animation */
+    @keyframes radar-ping {
+      0% { transform: scale(1); opacity: 0.8; }
+      75%, 100% { transform: scale(2.3); opacity: 0; }
+    }
+    .animate-radar-ping {
+      animation: radar-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+
+    .modal-backdrop {
+      backdrop-filter: blur(8px);
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- ==================== TOP TELEMETRY HEADER ==================== -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/90 bg-[#070c17]/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+
+      <!-- Left: Brand + Zulu Clock + Sync Badge -->
+      <div class="flex items-center gap-3">
+        <div class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-500/35 bg-cyan-500/10 text-cyan-400 shadow-inner">
+          <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" class="opacity-40" />
+            <circle cx="12" cy="12" r="5" class="opacity-70" />
+            <path d="M12 12L18.5 5.5" />
+            <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+            <circle cx="16" cy="9" r="1.2" fill="#10b981" stroke="none" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="font-mono text-sm font-bold tracking-tight text-white sm:text-base">
+              ATC <span class="text-cyan-400">//</span> APTITUDE COMMAND
+            </h1>
+            <!-- Live Sync Status Badge -->
+            <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+              <span class="relative flex h-2 w-2">
+                <span id="syncPingDot" class="animate-radar-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                <span id="syncSolidDot" class="relative inline-flex h-2 w-2 rounded-full bg-amber-400"></span>
+              </span>
+              <span id="syncStatusText">CONNECTING...</span>
+            </span>
+          </div>
+          <p class="font-mono text-[11px] text-slate-400">
+            LIVE SQUADRON TELEMETRY &bull; <span id="utcClock" class="text-cyan-400">--:--:--Z</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Right: Active Callsign Switcher + Utility Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Active Callsign Switcher Button -->
+        <button id="btnCallsignSwitcher" type="button" class="inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 font-mono text-xs font-bold text-cyan-200 shadow-lg shadow-cyan-500/10 transition hover:border-cyan-400 hover:bg-cyan-500/20 hover:text-white">
+          <svg class="h-4 w-4 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+          <span class="text-[10px] font-normal text-cyan-400/80">CALLSIGN:</span>
+          <span id="headerCallsignText" class="tracking-wider text-white">UNASSIGNED</span>
+          <svg class="h-3.5 w-3.5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <button id="btnExportJson" type="button" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:bg-slate-800 hover:text-emerald-300" title="Export full squadron leaderboard & logs to JSON">
+          <svg class="h-4 w-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span class="hidden md:inline">Export</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN COMMAND WORKSPACE ==================== -->
+  <main class="mx-auto max-w-7xl space-y-7 px-4 py-6 sm:px-6 lg:px-8">
+
+    <!-- Unassigned Callsign Banner (Shown if user dismisses modal without picking a callsign) -->
+    <div id="noCallsignBanner" class="hidden flex-col items-start justify-between gap-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+      <div class="flex items-start gap-3">
+        <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <div>
+          <h2 class="text-sm font-bold text-amber-200">No Active Callsign Assigned</h2>
+          <p class="mt-0.5 text-xs text-slate-300">
+            Select or create your ATC Callsign (e.g., <code class="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-cyan-300">SYD-TWR</code>) so your game results are saved to the live shared leaderboard.
+          </p>
+        </div>
+      </div>
+      <button id="btnBannerSetCallsign" type="button" class="shrink-0 rounded-lg bg-amber-500 px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-slate-950 transition hover:bg-amber-400">
+        Set Callsign
+      </button>
+    </div>
+
+    <!-- ==================== SECTION 1: TELEMETRY OVERVIEW & 7-AXIS RADAR ==================== -->
+    <section class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+
+      <!-- Left Column: 5 KPI Cards + Smart Priority Recommendation -->
+      <div class="flex flex-col justify-between gap-5 lg:col-span-7">
+
+        <!-- 5 Active Callsign KPI Cards -->
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <!-- KPI 1: Current Rank -->
+          <div class="rounded-xl border border-slate-800 bg-[#0d1526]/95 p-3.5 shadow-lg">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Rank</span>
+              <span class="h-2 w-2 rounded-full bg-amber-400"></span>
+            </div>
+            <div id="kpiRank" class="mt-2 font-mono text-xl font-bold text-amber-400 sm:text-2xl">--</div>
+            <div id="kpiRankSub" class="mt-0.5 truncate text-[10px] text-slate-400">of 0 pilots</div>
+          </div>
+
+          <!-- KPI 2: Total Score (/700) -->
+          <div class="rounded-xl border border-slate-800 bg-[#0d1526]/95 p-3.5 shadow-lg">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Total Pts</span>
+              <span class="h-2 w-2 rounded-full bg-cyan-400"></span>
+            </div>
+            <div id="kpiTotalScore" class="mt-2 font-mono text-xl font-bold text-cyan-400 sm:text-2xl">0</div>
+            <div class="mt-0.5 text-[10px] text-slate-400">out of 700</div>
+          </div>
+
+          <!-- KPI 3: Overall Average -->
+          <div class="rounded-xl border border-slate-800 bg-[#0d1526]/95 p-3.5 shadow-lg">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Avg %</span>
+              <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+            </div>
+            <div id="kpiAverage" class="mt-2 font-mono text-xl font-bold text-emerald-400 sm:text-2xl">--%</div>
+            <div class="mt-0.5 text-[10px] text-slate-400">all attempts</div>
+          </div>
+
+          <!-- KPI 4: Mastered -->
+          <div class="rounded-xl border border-slate-800 bg-[#0d1526]/95 p-3.5 shadow-lg">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Mastered</span>
+              <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+            </div>
+            <div id="kpiMastered" class="mt-2 font-mono text-xl font-bold text-white sm:text-2xl">0<span class="text-sm font-normal text-slate-500">/7</span></div>
+            <div class="mt-0.5 text-[10px] text-slate-400">&ge; target goal</div>
+          </div>
+
+          <!-- KPI 5: Total Runs -->
+          <div class="col-span-2 rounded-xl border border-slate-800 bg-[#0d1526]/95 p-3.5 shadow-lg sm:col-span-1">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Runs</span>
+              <span class="h-2 w-2 rounded-full bg-sky-400"></span>
+            </div>
+            <div id="kpiRuns" class="mt-2 font-mono text-xl font-bold text-white sm:text-2xl">0</div>
+            <div class="mt-0.5 text-[10px] text-slate-400">logged sorties</div>
+          </div>
+        </div>
+
+        <!-- Smart Priority Recommendation Dispatch Card -->
+        <div class="relative overflow-hidden rounded-xl border border-emerald-500/30 bg-gradient-to-br from-[#0d1526] via-[#101c34] to-[#0a2224] p-5 shadow-xl">
+          <div class="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full border border-emerald-500/15 bg-emerald-500/5"></div>
+          <div class="pointer-events-none absolute -right-4 -top-4 h-20 w-20 rounded-full border border-emerald-500/20"></div>
+
+          <div class="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div class="space-y-1.5">
+              <div class="inline-flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+                PRIORITY DISPATCH &bull; <span id="recCallsignTag">ACTIVE PILOT</span>
+              </div>
+              <h2 id="recGameTitle" class="text-xl font-bold text-white">Analyzing Telemetry...</h2>
+              <p id="recGameReason" class="text-xs text-slate-300 sm:text-sm">Evaluating personal bests across all 7 ATC aptitude modules.</p>
+              <div class="flex flex-wrap items-center gap-3 pt-1 font-mono text-[11px] text-slate-400">
+                <span>TARGET: <strong id="recGameTarget" class="text-cyan-400">85%</strong></span>
+                <span>&bull;</span>
+                <span>YOUR BEST: <strong id="recGameBest" class="text-emerald-400">--</strong></span>
+                <span>&bull;</span>
+                <span>FILE: <strong id="recGameFile" class="text-slate-300">--</strong></span>
+              </div>
+            </div>
+
+            <div class="flex shrink-0 flex-row gap-2 sm:flex-col">
+              <a id="recLaunchBtn" href="#" target="_blank" class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Launch
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Readiness Legend Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0d1526]/75 px-4 py-3 text-xs text-slate-400">
+          <div class="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-slate-300">
+            <span class="h-2 w-2 rounded-full bg-cyan-400"></span> Proficiency Scale
+          </div>
+          <div class="flex flex-wrap items-center gap-4 font-mono text-[11px]">
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-500"></span> &ge; Target (Mastered)</span>
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-cyan-400"></span> 70–Target (Proficient)</span>
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-amber-400"></span> &lt; 70% (Focus)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Interactive 7-Axis Radar Chart + #1 Leader Overlay Toggle -->
+      <div class="flex flex-col rounded-xl border border-slate-800 bg-[#0d1526]/95 p-4 shadow-xl lg:col-span-5">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-mono text-xs font-bold uppercase tracking-wider text-cyan-400">7-Axis Proficiency Radar</h2>
+            <p class="text-[11px] text-slate-400">Personal bests vs. mastery benchmark ring</p>
+          </div>
+          <!-- Overlay #1 Leader Toggle -->
+          <button id="btnToggleLeaderOverlay" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300 transition hover:border-amber-500/50 hover:text-amber-300">
+            <span id="leaderOverlayDot" class="h-2 w-2 rounded-full bg-slate-600"></span>
+            <span id="leaderOverlayLabel">Compare #1 Leader</span>
+          </button>
+        </div>
+
+        <!-- SVG Radar Chart -->
+        <div class="relative flex flex-1 items-center justify-center">
+          <svg id="radarChartSvg" viewBox="0 0 440 360" class="h-auto w-full max-w-[420px] select-none overflow-visible" aria-label="7-Axis Aptitude Radar Chart">
+            <!-- Rendered dynamically -->
+          </svg>
+
+          <!-- Floating Hover Tooltip -->
+          <div id="radarTooltip" class="pointer-events-none absolute z-20 hidden rounded-lg border border-cyan-500/40 bg-slate-950/95 px-3 py-2 font-mono text-xs shadow-2xl">
+            <div id="ttTitle" class="font-sans text-xs font-bold text-white"></div>
+            <div id="ttScore" class="mt-0.5 text-emerald-400"></div>
+            <div id="ttLeader" class="hidden text-[11px] text-amber-400"></div>
+            <div id="ttMeta" class="text-[10px] text-slate-400"></div>
+          </div>
+        </div>
+
+        <!-- Compact Legend Footer -->
+        <div class="mt-1 flex flex-wrap items-center justify-center gap-4 border-t border-slate-800/80 pt-2.5 font-mono text-[10px] text-slate-400">
+          <span class="flex items-center gap-1.5"><span class="h-2 w-3 rounded-sm bg-emerald-400/70 border border-emerald-400"></span> Your Best</span>
+          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 border-t border-dashed border-cyan-400"></span> Mastery Target</span>
+          <span id="leaderLegendItem" class="hidden items-center gap-1.5 text-amber-300"><span class="h-2 w-3 rounded-sm bg-amber-400/30 border border-amber-400"></span> <span id="leaderLegendName">#1 Leader</span></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2: LIVE SHARED LEADERBOARD ==================== -->
+    <section class="rounded-xl border border-cyan-500/25 bg-[#0d1526]/95 p-5 shadow-2xl">
+      <div class="mb-4 flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-lg font-bold tracking-tight text-white">Live Shared Squadron Leaderboard</h2>
+            <span id="leaderboardPilotCount" class="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-cyan-300">0 CALLSIGNS</span>
+          </div>
+          <p class="mt-0.5 text-xs text-slate-400">
+            Ranked by Total Personal Best across all 7 modules (Max 700 pts) &bull; Shared Google Sheet, refreshes every 30s
+          </p>
+        </div>
+
+        <!-- Leaderboard Controls: View Mode -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-lg border border-slate-700/80 bg-slate-900/90 p-0.5">
+            <button id="btnLbOverall" type="button" class="rounded-md bg-cyan-500/20 px-3 py-1.5 font-mono text-[11px] font-bold text-cyan-300 transition">
+              Overall (Max 700)
+            </button>
+            <select id="lbGameSelect" class="rounded-md bg-transparent px-2.5 py-1.5 font-mono text-[11px] font-semibold text-slate-300 focus:bg-slate-900 focus:outline-none">
+              <option value="overall">Per-Game Ranking...</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ranked Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-800">
+        <table class="w-full text-left text-xs">
+          <thead class="border-b border-slate-800 bg-slate-900/95 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+            <tr>
+              <th class="px-4 py-3">Rank</th>
+              <th class="px-4 py-3">Callsign</th>
+              <th id="lbScoreColHeader" class="px-4 py-3">Total Score</th>
+              <th class="px-4 py-3">Avg %</th>
+              <th class="px-4 py-3">Mastered</th>
+              <th class="px-4 py-3">Runs</th>
+              <th class="px-4 py-3">7-Module Personal Bests</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardTableBody" class="divide-y divide-slate-800/70 bg-[#070c17]/50 text-slate-200">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3: 7 GAME LAUNCHER CARDS ==================== -->
+    <section class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <h2 class="text-lg font-bold tracking-tight text-white">Aptitude Training Modules</h2>
+          <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 font-mono text-xs text-cyan-400">7 MODULES</span>
+        </div>
+      </div>
+
+      <div id="gamesGrid" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4: LIVE FLIGHT LOG (SESSION FEED) ==================== -->
+    <section class="rounded-xl border border-slate-800 bg-[#0d1526]/95 p-5 shadow-xl">
+      <div class="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <h2 class="text-base font-bold text-white">Live Flight Log</h2>
+            <p class="text-xs text-slate-400">Real-time practice submissions across the squadron</p>
+          </div>
+          <!-- Feed Toggle: My Logs vs All Candidates Live Feed -->
+          <div class="inline-flex rounded-lg border border-slate-700 bg-slate-900 p-0.5 font-mono text-[11px]">
+            <button id="btnFeedAll" type="button" class="rounded-md bg-cyan-500/20 px-3 py-1.5 font-bold text-cyan-300 transition">
+              All Candidates Live Feed
+            </button>
+            <button id="btnFeedMine" type="button" class="rounded-md px-3 py-1.5 font-semibold text-slate-400 transition hover:text-slate-200">
+              My Logs
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="historyFilterGame" class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none">
+            <option value="all">All 7 Modules</option>
+          </select>
+
+          <input id="historySearch" type="text" placeholder="Filter callsign or notes..." class="w-44 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none sm:w-52" />
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-lg border border-slate-800">
+        <table class="w-full text-left text-xs">
+          <thead class="border-b border-slate-800 bg-slate-900/95 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+            <tr>
+              <th class="px-4 py-3">Timestamp</th>
+              <th class="px-4 py-3">Callsign</th>
+              <th class="px-4 py-3">Module</th>
+              <th class="px-4 py-3">Score %</th>
+              <th class="px-4 py-3">Source</th>
+              <th class="px-4 py-3">Raw / Time</th>
+              <th class="px-4 py-3">Notes</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody" class="divide-y divide-slate-800/70 bg-[#070c17]/40 text-slate-300">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="mx-auto max-w-7xl px-4 py-6 text-center font-mono text-[11px] text-slate-500 sm:px-6 lg:px-8">
+    ATC // APTITUDE COMMAND &bull; LIVE SQUADRON LEADERBOARD &amp; TELEMETRY SUITE
+  </footer>
+
+  <!-- ==================== MODAL: CALLSIGN ONBOARDING / SWITCHER ==================== -->
+  <div id="callsignModal" class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4">
+    <div class="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-cyan-500/35 bg-[#0d1526] p-6 shadow-2xl">
+      <div class="mb-4 flex items-center justify-between">
+        <div>
+          <span class="font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-400">PILOT IDENTIFICATION</span>
+          <h3 class="text-lg font-bold text-white">Select or Register Callsign</h3>
+        </div>
+        <button type="button" data-close-modal="callsignModal" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <p class="mb-4 text-xs leading-relaxed text-slate-300">
+        No password required. Enter a new ATC Callsign (2–16 letters, numbers, or hyphens) or pick an existing Callsign from the live squadron roster below.
+      </p>
+
+      <!-- New Callsign Form -->
+      <form id="callsignForm" class="space-y-3">
+        <div>
+          <label for="callsignInput" class="mb-1 block font-mono text-[11px] uppercase tracking-wider text-slate-400">Enter Callsign</label>
+          <div class="flex gap-2">
+            <input id="callsignInput" type="text" maxlength="16" autocomplete="off" placeholder="e.g. SYD-TWR or TOM-01" class="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 font-mono text-sm font-bold uppercase tracking-wider text-cyan-300 placeholder-slate-600 focus:border-cyan-400 focus:outline-none" />
+            <button type="submit" class="rounded-lg bg-cyan-500 px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-400">
+              Confirm
+            </button>
+          </div>
+          <p id="callsignError" class="mt-1.5 hidden font-mono text-[11px] text-red-400"></p>
+        </div>
+      </form>
+
+      <!-- Live Squadron Roster Picker -->
+      <div class="mt-5 border-t border-slate-800 pt-4">
+        <div class="mb-2.5 flex items-center justify-between">
+          <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Active Squadron Roster</span>
+          <span id="rosterCountBadge" class="font-mono text-[10px] text-cyan-400">0 pilots</span>
+        </div>
+        <div id="rosterListContainer" class="flex max-h-48 flex-wrap gap-2 overflow-y-auto pr-1">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toastContainer" class="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <!-- ==================== APPLICATION LOGIC (GOOGLE SHEETS + LIVE TELEMETRY) ==================== -->
+  <script type="module">
+    // =========================================================================
+    // SETUP: paste your Apps Script web app URL. Game links point at the game files in this same folder.
+    // =========================================================================
+    const SCORES_API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+
+    const GAME_LINKS = {
+      behavioural: 'atc-behavioural-traits.html',
+      relationships: 'remembering-relationships.html',
+      radar: 'radar-simulation.html',
+      accuracy: 'detail-accuracy.html',
+      coded: 'coded-reasoning.html',
+      spatial: 'spatial-reasoning.html',
+      diffdash: 'diff-dash.html'
+    };
+
+    // =========================================================================
+    // 1. DEFAULT 7 ATC APTITUDE GAMES & METADATA
+    // =========================================================================
+    const DEFAULT_GAMES = [
+      {
+        id: 'behavioural',
+        name: 'ATC Behavioural Traits Trainer',
+        shortName: 'Behavioural',
+        code: 'BHV',
+        category: 'Behavioural',
+        filename: GAME_LINKS.behavioural,
+        description: 'Behavioural traits questionnaire & situational judgement practice',
+        targetScore: 85
+      },
+      {
+        id: 'relationships',
+        name: 'Remembering Relationships',
+        shortName: 'Memory',
+        code: 'MEM',
+        category: 'Memory',
+        filename: GAME_LINKS.relationships,
+        description: 'Track and recall multi-entity connections under time pressure',
+        targetScore: 85
+      },
+      {
+        id: 'radar',
+        name: 'Radar Simulation',
+        shortName: 'Radar Sim',
+        code: 'RDR',
+        category: 'Conflict & Radar',
+        filename: GAME_LINKS.radar,
+        description: 'Real-time collision avoidance and airspace conflict management',
+        targetScore: 90
+      },
+      {
+        id: 'accuracy',
+        name: 'Detail Accuracy',
+        shortName: 'Accuracy',
+        code: 'ACC',
+        category: 'Checking',
+        filename: GAME_LINKS.accuracy,
+        description: 'Rapid radar-style error checking and data verification',
+        targetScore: 90
+      },
+      {
+        id: 'coded',
+        name: 'Coded Reasoning',
+        shortName: 'Coded Logic',
+        code: 'COD',
+        category: 'Logic & Rules',
+        filename: GAME_LINKS.coded,
+        description: 'Apply complex operational rules and coded instructions accurately',
+        targetScore: 85
+      },
+      {
+        id: 'spatial',
+        name: 'Spatial Reasoning',
+        shortName: 'Spatial',
+        code: 'SPT',
+        category: 'Spatial',
+        filename: GAME_LINKS.spatial,
+        description: 'Determine aircraft bearings, orientations, and relative positions',
+        targetScore: 85
+      },
+      {
+        id: 'diffdash',
+        name: 'Diff Dash',
+        shortName: 'Diff Dash',
+        code: 'DIF',
+        category: 'Numerical',
+        filename: GAME_LINKS.diffdash,
+        description: 'Short-term memory and rapid numerical difference calculations',
+        targetScore: 85
+      }
+    ];
+
+    const MODULE_ICONS = {
+      behavioural: `<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>`,
+      relationships: `<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" /></svg>`,
+      radar: `<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 12l6-6"/></svg>`,
+      accuracy: `<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>`,
+      coded: `<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" /></svg>`,
+      spatial: `<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>`,
+      diffdash: `<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>`
+    };
+
+    const CATEGORY_COLORS = {
+      'Behavioural': 'border-purple-500/30 bg-purple-500/10 text-purple-300',
+      'Memory': 'border-sky-500/30 bg-sky-500/10 text-sky-300',
+      'Conflict & Radar': 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+      'Checking': 'border-teal-500/30 bg-teal-500/10 text-teal-300',
+      'Logic & Rules': 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300',
+      'Spatial': 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300',
+      'Numerical': 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE & GOOGLE SHEETS BACKEND
+    // =========================================================================
+    const STORAGE_KEYS = { callsign: 'atc_callsign' };
+    const REFRESH_INTERVAL_MS = 30000;
+    const isApiConfigured = /^https?:\/\//.test(SCORES_API_URL);
+
+    let isCloudConnected = false;
+    let refreshInFlight = null;
+    let syncErrorShown = false;
+
+    const state = {
+      activeCallsign: '',
+      games: structuredClone(DEFAULT_GAMES),
+      scores: [],        // All score rows from the Google Sheet
+      roster: [],
+      leaderboardMode: 'overall', // 'overall' or a gameId
+      feedMode: 'all',   // 'all' or 'mine'
+      showLeaderOverlay: false
+    };
+
+
+    // Embedded pages can block storage, so every access is guarded.
+    function readStorage(key, fallback) {
+      try {
+        const raw = window.localStorage.getItem(key);
+        return raw === null ? fallback : JSON.parse(raw);
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function writeStorage(key, value) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 3. SHEET SYNC (LOAD, SAVE, DELETE, AUTO-REFRESH)
+    // =========================================================================
+    function setSyncBadge(status, label) {
+      const badge = document.getElementById('syncStatusBadge');
+      const ping = document.getElementById('syncPingDot');
+      const solid = document.getElementById('syncSolidDot');
+      const text = document.getElementById('syncStatusText');
+
+      text.textContent = label;
+      if (status === 'live') {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300';
+        ping.className = 'animate-radar-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
+        solid.className = 'relative inline-flex h-2 w-2 rounded-full bg-emerald-400';
+      } else if (status === 'offline') {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-300';
+        ping.className = 'hidden';
+        solid.className = 'relative inline-flex h-2 w-2 rounded-full bg-amber-400';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-300';
+        ping.className = 'animate-radar-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75';
+        solid.className = 'relative inline-flex h-2 w-2 rounded-full bg-cyan-400';
+      }
+    }
+
+    async function initSheetSync() {
+      loadUserPreferences();
+      renderAll();
+
+      if (!isApiConfigured) {
+        setSyncBadge('offline', 'NOT CONNECTED');
+        showToast('Scores API URL is not set yet, so scores will not be saved.', 'amber');
+        if (!state.activeCallsign) openCallsignModal();
+        return;
+      }
+
+      setSyncBadge('connecting', 'CONNECTING...');
+      await refreshScores();
+      if (!state.activeCallsign) openCallsignModal();
+
+      // Pick up scores saved from game tabs when the player comes back to this page.
+      setInterval(() => { if (!document.hidden) refreshScores(); }, REFRESH_INTERVAL_MS);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshScores(); });
+      window.addEventListener('focus', () => refreshScores());
+    }
+
+    function refreshScores() {
+      if (!isApiConfigured) return Promise.resolve();
+      if (refreshInFlight) return refreshInFlight;
+
+      refreshInFlight = (async () => {
+        try {
+          const res = await fetch(SCORES_API_URL, { cache: 'no-store' });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Bad response from Scores API');
+          state.scores = Array.isArray(data.scores) ? data.scores : [];
+          isCloudConnected = true;
+          syncErrorShown = false;
+          setSyncBadge('live', 'SHEET SYNC');
+          renderAll();
+        } catch (err) {
+          console.error('Failed to load scores:', err);
+          isCloudConnected = false;
+          setSyncBadge('offline', 'SYNC ERROR');
+          if (!syncErrorShown) {
+            syncErrorShown = true;
+            showToast('Could not reach the scores sheet. Retrying automatically.', 'red');
+          }
+        } finally {
+          refreshInFlight = null;
+        }
+      })();
+      return refreshInFlight;
+    }
+
+    function loadUserPreferences() {
+      const callsign = readStorage(STORAGE_KEYS.callsign, '');
+      if (callsign) state.activeCallsign = sanitizeCallsign(callsign);
+
+    }
+
+    function saveUserPreferences() {
+      writeStorage(STORAGE_KEYS.callsign, state.activeCallsign);
+    }
+
+    // =========================================================================
+    // 4. RANKING ENGINE & TELEMETRY ANALYTICS
+    // =========================================================================
+    function sanitizeCallsign(input) {
+      return String(input || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    // Build complete ranked standings across all Callsigns
+    function computeSquadronStandings() {
+      const callsignSet = new Set();
+      state.roster.forEach(r => { if (r.callsign) callsignSet.add(r.callsign); });
+      state.scores.forEach(s => { if (s.callsign) callsignSet.add(s.callsign); });
+      if (state.activeCallsign) callsignSet.add(state.activeCallsign);
+
+      const standings = Array.from(callsignSet).map(callsign => {
+        const csScores = state.scores.filter(s => s.callsign === callsign);
+        const runs = csScores.length;
+        const gameBests = {};
+        const gameBestVerified = {};
+        const gameAvgs = {};
+        const gameBestTimes = {};
+        let totalScore = 0;
+        let masteredCount = 0;
+        let verifiedPbCount = 0;
+        let latestPbTime = 0;
+
+        state.games.forEach(g => {
+          const gScores = csScores.filter(s => s.gameId === g.id);
+          if (gScores.length > 0) {
+            // Find personal best and earliest timestamp it was achieved
+            let bestVal = -1;
+            let bestTs = Infinity;
+            let bestIsVerified = false;
+            let sum = 0;
+
+            gScores.forEach(s => {
+              const val = Number(s.score) || 0;
+              const ts = new Date(s.createdAt || 0).getTime();
+              const isVer = Boolean(s.verified || s.source === 'auto');
+              sum += val;
+              if (val > bestVal || (val === bestVal && isVer && !bestIsVerified) || (val === bestVal && isVer === bestIsVerified && ts < bestTs)) {
+                bestVal = val;
+                bestTs = ts;
+                bestIsVerified = isVer;
+              }
+            });
+
+            gameBests[g.id] = Math.round(bestVal * 10) / 10;
+            gameBestVerified[g.id] = bestIsVerified;
+            gameAvgs[g.id] = Math.round((sum / gScores.length) * 10) / 10;
+            gameBestTimes[g.id] = bestTs;
+            totalScore += gameBests[g.id];
+            if (gameBests[g.id] >= g.targetScore) masteredCount++;
+            if (bestIsVerified) verifiedPbCount++;
+            if (bestTs > latestPbTime && bestTs !== Infinity) latestPbTime = bestTs;
+          } else {
+            gameBests[g.id] = null;
+            gameBestVerified[g.id] = false;
+            gameAvgs[g.id] = null;
+            gameBestTimes[g.id] = Infinity;
+          }
+        });
+
+        const avgScore = runs > 0
+          ? Math.round((csScores.reduce((acc, s) => acc + (Number(s.score) || 0), 0) / runs) * 10) / 10
+          : 0;
+
+        return {
+          callsign,
+          totalScore: Math.round(totalScore * 10) / 10,
+          avgScore,
+          masteredCount,
+          verifiedPbCount,
+          runs,
+          gameBests,
+          gameBestVerified,
+          gameAvgs,
+          gameBestTimes,
+          earliestAchieved: latestPbTime || Infinity
+        };
+      });
+
+      // Sort Overall: Total Score desc -> Mastered desc -> Avg Score desc -> Earliest Achieved asc
+      standings.sort((a, b) => {
+        if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+        if (b.masteredCount !== a.masteredCount) return b.masteredCount - a.masteredCount;
+        if (b.avgScore !== a.avgScore) return b.avgScore - a.avgScore;
+        if (a.earliestAchieved !== b.earliestAchieved) return a.earliestAchieved - b.earliestAchieved;
+        return a.callsign.localeCompare(b.callsign);
+      });
+
+      standings.forEach((row, idx) => { row.overallRank = idx + 1; });
+      return standings;
+    }
+
+    // Find the current #1 Live Record Holder for a specific game
+    function getGameRecordHolder(gameId) {
+      const gScores = state.scores.filter(s => s.gameId === gameId);
+      if (gScores.length === 0) return null;
+
+      let best = null;
+      gScores.forEach(s => {
+        const val = Number(s.score) || 0;
+        const ts = new Date(s.createdAt || 0).getTime();
+        if (!best || val > best.score || (val === best.score && ts < best.ts)) {
+          best = { callsign: s.callsign, score: Math.round(val * 10) / 10, ts };
+        }
+      });
+      return best;
+    }
+
+    function getActiveUserStats(standings) {
+      if (!state.activeCallsign) return null;
+      return standings.find(s => s.callsign === state.activeCallsign) || null;
+    }
+
+    function getSmartRecommendation(activeRow) {
+      // Priority 1: Unplayed module
+      for (const g of state.games) {
+        const best = activeRow ? activeRow.gameBests[g.id] : null;
+        if (best === null) {
+          return {
+            game: g,
+            best: null,
+            reason: `Unplayed module — play it once to add up to 100 pts to your Squadron Total.`
+          };
+        }
+      }
+
+      // Priority 2: Below target mastery (largest gap first)
+      const below = state.games
+        .map(g => ({ game: g, best: activeRow.gameBests[g.id], gap: g.targetScore - activeRow.gameBests[g.id] }))
+        .filter(item => item.gap > 0)
+        .sort((a, b) => b.gap - a.gap);
+
+      if (below.length > 0) {
+        const pick = below[0];
+        return {
+          game: pick.game,
+          best: pick.best,
+          reason: `Weakest domain at ${pick.best}% — ${Math.round(pick.gap * 10) / 10}% below your ${pick.game.targetScore}% mastery target.`
+        };
+      }
+
+      // Priority 3: All mastered! Pick lowest personal best to push total score closer to 700
+      const lowest = state.games
+        .map(g => ({ game: g, best: activeRow.gameBests[g.id] }))
+        .sort((a, b) => a.best - b.best)[0];
+
+      return {
+        game: lowest.game,
+        best: lowest.best,
+        reason: `All 7 modules mastered! Push ${lowest.game.shortName} (${lowest.best}%) higher to climb toward 700/700.`
+      };
+    }
+
+    // =========================================================================
+    // 5. FORMATTING HELPERS
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatTimestamp(isoStr) {
+      if (!isoStr) return '—';
+      const d = new Date(isoStr);
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) +
+        ' · ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function getScoreTone(score, target = 85) {
+      if (score === null || score === undefined) {
+        return { text: 'text-slate-500', bar: 'bg-slate-700', badge: 'border-slate-700 bg-slate-800/80 text-slate-400', label: 'UNPLAYED' };
+      }
+      if (score >= target) {
+        return { text: 'text-emerald-400', bar: 'bg-emerald-500', badge: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300', label: 'MASTERED' };
+      }
+      if (score >= 70) {
+        return { text: 'text-cyan-400', bar: 'bg-cyan-400', badge: 'border-cyan-500/35 bg-cyan-500/10 text-cyan-300', label: 'PROFICIENT' };
+      }
+      return { text: 'text-amber-400', bar: 'bg-amber-400', badge: 'border-amber-500/35 bg-amber-500/10 text-amber-300', label: 'FOCUS' };
+    }
+
+    function getRankBadgeHtml(rank) {
+      if (rank === 1) return `<span class="inline-flex items-center gap-1 rounded-md border border-amber-400/50 bg-amber-400/15 px-2 py-0.5 font-mono text-xs font-bold text-amber-300">★ #1</span>`;
+      if (rank === 2) return `<span class="inline-flex items-center gap-1 rounded-md border border-slate-300/40 bg-slate-300/15 px-2 py-0.5 font-mono text-xs font-bold text-slate-200">#2</span>`;
+      if (rank === 3) return `<span class="inline-flex items-center gap-1 rounded-md border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 font-mono text-xs font-bold text-orange-300">#3</span>`;
+      return `<span class="font-mono text-xs font-semibold text-slate-400">#${rank}</span>`;
+    }
+
+    function getSourceBadgeHtml(entry) {
+      const isAuto = Boolean(entry && (entry.verified || entry.source === 'auto'));
+      if (isAuto) {
+        return `<span class="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-300" title="Auto-synced directly from game">
+          <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          AUTO
+        </span>`;
+      }
+      return `<span class="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400" title="Manually logged entry">
+        MANUAL
+      </span>`;
+    }
+
+    // Generate inline SVG trend sparkline for the active pilot's last 10 runs in a module
+    function renderSparklineHtml(gameId, targetScore) {
+      if (!state.activeCallsign) {
+        return `<div class="mt-2.5 flex items-center justify-between border-t border-slate-800/80 pt-2 font-mono text-[10px] text-slate-500">
+          <span>TREND (LAST 10)</span>
+          <span>SET CALLSIGN</span>
+        </div>`;
+      }
+
+      const runs = state.scores
+        .filter(s => s.callsign === state.activeCallsign && s.gameId === gameId)
+        .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))
+        .slice(-10);
+
+      if (runs.length === 0) {
+        return `<div class="mt-2.5 flex items-center justify-between border-t border-slate-800/80 pt-2 font-mono text-[10px] text-slate-500">
+          <span>TREND (LAST 10)</span>
+          <span>NO RUNS YET</span>
+        </div>`;
+      }
+
+      const w = 160;
+      const h = 32;
+      const padX = 5;
+      const padY = 4;
+      const plotW = w - padX * 2;
+      const plotH = h - padY * 2;
+
+      const vals = runs.map(r => Math.max(0, Math.min(100, Number(r.score) || 0)));
+      const minVal = Math.max(0, Math.min(...vals, targetScore) - 10);
+      const maxVal = Math.min(100, Math.max(...vals, targetScore) + 5);
+      const range = Math.max(15, maxVal - minVal);
+
+      const getY = (v) => padY + plotH - ((v - minVal) / range) * plotH;
+      const getX = (i) => runs.length === 1 ? w / 2 : padX + (i / (runs.length - 1)) * plotW;
+
+      const pts = vals.map((v, i) => ({ x: getX(i), y: getY(v), v, auto: Boolean(runs[i].verified || runs[i].source === 'auto') }));
+      const polylinePts = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+      const targetY = getY(targetScore).toFixed(1);
+
+      // Compute trend delta (latest vs first in window)
+      const firstVal = vals[0];
+      const lastVal = vals[vals.length - 1];
+      const delta = Math.round((lastVal - firstVal) * 10) / 10;
+
+      let strokeColor = '#22d3ee';
+      let deltaText = `${runs.length} RUN${runs.length === 1 ? '' : 'S'}`;
+      let deltaClass = 'text-slate-400';
+
+      if (runs.length >= 2) {
+        if (delta > 0) {
+          strokeColor = '#10b981';
+          deltaText = `+${delta}% ▲`;
+          deltaClass = 'text-emerald-400';
+        } else if (delta < 0) {
+          strokeColor = '#f59e0b';
+          deltaText = `${delta}% ▼`;
+          deltaClass = 'text-amber-400';
+        } else {
+          strokeColor = '#22d3ee';
+          deltaText = `0.0% ▬`;
+          deltaClass = 'text-cyan-400';
+        }
+      }
+
+      const areaPts = runs.length >= 2
+        ? `${pts[0].x.toFixed(1)},${(h - padY).toFixed(1)} ${polylinePts} ${pts[pts.length - 1].x.toFixed(1)},${(h - padY).toFixed(1)}`
+        : '';
+
+      const dotsSvg = pts.map((p, i) => {
+        const isLast = i === pts.length - 1;
+        const r = isLast ? 2.8 : 1.8;
+        const fill = p.v >= targetScore ? '#10b981' : (p.v >= 70 ? '#22d3ee' : '#f59e0b');
+        return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" stroke="#070c17" stroke-width="0.8"><title>Run ${i + 1}: ${p.v}%${p.auto ? ' (Auto-logged)' : ''}</title></circle>`;
+      }).join('');
+
+      return `
+        <div class="mt-2.5 border-t border-slate-800/80 pt-2">
+          <div class="mb-1 flex items-center justify-between font-mono text-[10px]">
+            <span class="text-slate-500">TREND (${runs.length} RUN${runs.length === 1 ? '' : 'S'})</span>
+            <span class="font-bold ${deltaClass}">${deltaText}</span>
+          </div>
+          <svg viewBox="0 0 ${w} ${h}" class="h-8 w-full overflow-visible" aria-label="Personal score trend sparkline">
+            <line x1="${padX}" y1="${targetY}" x2="${w - padX}" y2="${targetY}" stroke="#22d3ee" stroke-opacity="0.3" stroke-width="1" stroke-dasharray="3 2" />
+            ${areaPts ? `<polygon points="${areaPts}" fill="${strokeColor}" fill-opacity="0.12" />` : ''}
+            ${runs.length >= 2 ? `<polyline points="${polylinePts}" fill="none" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+            ${dotsSvg}
+          </svg>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING
+    // =========================================================================
+    function renderAll() {
+      const standings = computeSquadronStandings();
+      const activeRow = getActiveUserStats(standings);
+      const topLeader = standings.length > 0 && standings[0].totalScore > 0 ? standings[0] : null;
+
+      renderHeaderAndBanner();
+      renderKPIs(standings, activeRow);
+      renderSmartRecommend(activeRow);
+      renderRadarChart(activeRow, topLeader);
+      renderLeaderboard(standings);
+      renderGamesGrid(activeRow);
+      renderDropdowns();
+      renderFlightLog();
+      renderRosterPicker(standings);
+    }
+
+    function renderHeaderAndBanner() {
+      const headerText = document.getElementById('headerCallsignText');
+      const banner = document.getElementById('noCallsignBanner');
+      if (state.activeCallsign) {
+        headerText.textContent = state.activeCallsign;
+        banner.classList.add('hidden');
+        banner.classList.remove('flex');
+      } else {
+        headerText.textContent = 'SET CALLSIGN';
+        banner.classList.remove('hidden');
+        banner.classList.add('flex');
+      }
+    }
+
+    function renderKPIs(standings, activeRow) {
+      const totalPilots = standings.length;
+      if (!activeRow) {
+        document.getElementById('kpiRank').textContent = '--';
+        document.getElementById('kpiRankSub').textContent = `of ${totalPilots} pilot${totalPilots === 1 ? '' : 's'}`;
+        document.getElementById('kpiTotalScore').textContent = '0';
+        document.getElementById('kpiAverage').textContent = '--%';
+        document.getElementById('kpiMastered').innerHTML = `0<span class="text-sm font-normal text-slate-500">/7</span>`;
+        document.getElementById('kpiRuns').textContent = '0';
+        return;
+      }
+
+      document.getElementById('kpiRank').textContent = `#${activeRow.overallRank}`;
+      document.getElementById('kpiRankSub').textContent = `of ${totalPilots} pilot${totalPilots === 1 ? '' : 's'}`;
+      document.getElementById('kpiTotalScore').textContent = activeRow.totalScore;
+      document.getElementById('kpiAverage').textContent = activeRow.runs > 0 ? `${activeRow.avgScore}%` : '--%';
+      document.getElementById('kpiMastered').innerHTML = `${activeRow.masteredCount}<span class="text-sm font-normal text-slate-500">/7</span>`;
+      document.getElementById('kpiRuns').textContent = activeRow.runs;
+    }
+
+    function renderSmartRecommend(activeRow) {
+      const rec = getSmartRecommendation(activeRow);
+      document.getElementById('recCallsignTag').textContent = state.activeCallsign || 'NO CALLSIGN';
+      document.getElementById('recGameTitle').textContent = rec.game.name;
+      document.getElementById('recGameReason').textContent = rec.reason;
+      document.getElementById('recGameTarget').textContent = `${rec.game.targetScore}%`;
+      document.getElementById('recGameBest').textContent = rec.best !== null ? `${rec.best}%` : 'UNPLAYED';
+      document.getElementById('recGameFile').textContent = rec.game.filename || 'Link not set';
+
+      const recLaunchBtn = document.getElementById('recLaunchBtn');
+      recLaunchBtn.href = rec.game.filename || '#';
+      recLaunchBtn.onclick = rec.game.filename ? null : (e) => {
+        e.preventDefault();
+        showToast('This game link has not been set yet.', 'amber');
+      };
+    }
+
+    // 7-Axis SVG Radar Chart with Optional #1 Leader Comparison Overlay
+    function renderRadarChart(activeRow, topLeader) {
+      const svg = document.getElementById('radarChartSvg');
+      const cx = 220;
+      const cy = 180;
+      const maxR = 122;
+      const count = state.games.length;
+      const angleStep = (Math.PI * 2) / count;
+      const startAngle = -Math.PI / 2;
+
+      const getPoint = (index, pct) => {
+        const angle = startAngle + index * angleStep;
+        const r = (Math.max(0, Math.min(100, pct)) / 100) * maxR;
+        return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
+      };
+
+      // Update Leader Overlay toggle button appearance
+      const toggleBtn = document.getElementById('btnToggleLeaderOverlay');
+      const toggleDot = document.getElementById('leaderOverlayDot');
+      const legendItem = document.getElementById('leaderLegendItem');
+      const legendName = document.getElementById('leaderLegendName');
+
+      const showLeader = state.showLeaderOverlay && topLeader && topLeader.callsign !== state.activeCallsign;
+      if (state.showLeaderOverlay) {
+        toggleBtn.className = 'inline-flex items-center gap-1.5 rounded-lg border border-amber-500/60 bg-amber-500/15 px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-300 transition';
+        toggleDot.className = 'h-2 w-2 rounded-full bg-amber-400';
+      } else {
+        toggleBtn.className = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300 transition hover:border-amber-500/50 hover:text-amber-300';
+        toggleDot.className = 'h-2 w-2 rounded-full bg-slate-600';
+      }
+
+      if (showLeader) {
+        legendItem.classList.remove('hidden');
+        legendItem.classList.add('flex');
+        legendName.textContent = `#1 ${topLeader.callsign}`;
+      } else {
+        legendItem.classList.add('hidden');
+        legendItem.classList.remove('flex');
+      }
+
+      let html = `
+        <defs>
+          <radialGradient id="userRadarGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.32" />
+            <stop offset="100%" stop-color="#10b981" stop-opacity="0.20" />
+          </radialGradient>
+        </defs>
+      `;
+
+      // Concentric rings (20, 40, 60, 80, 100)
+      [20, 40, 60, 80, 100].forEach(level => {
+        const pts = state.games.map((_, i) => {
+          const p = getPoint(i, level);
+          return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+        }).join(' ');
+        html += `<polygon points="${pts}" fill="none" stroke="#1e293b" stroke-width="${level === 100 ? 1.4 : 1}" />`;
+        const lp = getPoint(0, level);
+        html += `<text x="${lp.x + 5}" y="${lp.y + 3}" fill="#475569" font-family="JetBrains Mono, monospace" font-size="8.5">${level}</text>`;
+      });
+
+      // Dashed Mastery Target Ring (uses each game's specific target: 85% or 90%)
+      const targetPts = state.games.map((g, i) => {
+        const p = getPoint(i, g.targetScore);
+        return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+      }).join(' ');
+      html += `<polygon points="${targetPts}" fill="none" stroke="#22d3ee" stroke-opacity="0.5" stroke-width="1.3" stroke-dasharray="4 3" />`;
+
+      // Spokes & Labels
+      state.games.forEach((g, i) => {
+        const outer = getPoint(i, 100);
+        html += `<line x1="${cx}" y1="${cy}" x2="${outer.x.toFixed(1)}" y2="${outer.y.toFixed(1)}" stroke="#1e293b" stroke-width="1" />`;
+
+        const labelPt = getPoint(i, 123);
+        const bestVal = activeRow ? activeRow.gameBests[g.id] : null;
+        const scoreStr = bestVal !== null ? `${bestVal}%` : '--';
+        const scoreColor = bestVal === null ? '#64748b' : (bestVal >= g.targetScore ? '#34d399' : (bestVal >= 70 ? '#22d3ee' : '#fbbf24'));
+
+        let anchor = 'middle';
+        if (labelPt.x < cx - 20) anchor = 'end';
+        else if (labelPt.x > cx + 20) anchor = 'start';
+
+        html += `
+          <g class="cursor-pointer" data-radar-game="${g.id}">
+            <text x="${labelPt.x.toFixed(1)}" y="${(labelPt.y - 2).toFixed(1)}" text-anchor="${anchor}" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="10.5" font-weight="600">${escapeHtml(g.shortName)}</text>
+            <text x="${labelPt.x.toFixed(1)}" y="${(labelPt.y + 11).toFixed(1)}" text-anchor="${anchor}" fill="${scoreColor}" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">${scoreStr}</text>
+          </g>
+        `;
+      });
+
+      // Optional #1 Leader Comparison Polygon
+      if (showLeader) {
+        const leaderPoly = state.games.map((g, i) => {
+          const val = topLeader.gameBests[g.id] ?? 0;
+          const p = getPoint(i, val);
+          return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+        }).join(' ');
+        html += `<polygon points="${leaderPoly}" fill="rgba(245, 158, 11, 0.14)" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round" />`;
+      }
+
+      // Active Callsign Polygon
+      const userPts = state.games.map((g, i) => {
+        const val = activeRow && activeRow.gameBests[g.id] !== null ? activeRow.gameBests[g.id] : 0;
+        return { ...getPoint(i, val), game: g, bestVal: activeRow ? activeRow.gameBests[g.id] : null };
+      });
+      const userPolyStr = userPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+      html += `<polygon points="${userPolyStr}" fill="url(#userRadarGrad)" stroke="#10b981" stroke-width="2.2" stroke-linejoin="round" />`;
+
+      // Interactive Vertices
+      userPts.forEach(p => {
+        const color = p.bestVal === null ? '#475569' : (p.bestVal >= p.game.targetScore ? '#10b981' : (p.bestVal >= 70 ? '#22d3ee' : '#f59e0b'));
+        html += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5" fill="#070c17" stroke="${color}" stroke-width="2.5" class="radar-vertex cursor-pointer" data-game-id="${p.game.id}" />`;
+      });
+
+      html += `<circle cx="${cx}" cy="${cy}" r="2.5" fill="#22d3ee" opacity="0.8" />`;
+      svg.innerHTML = html;
+
+      // Hover tooltips & click-to-log
+      const tooltip = document.getElementById('radarTooltip');
+      const ttTitle = document.getElementById('ttTitle');
+      const ttScore = document.getElementById('ttScore');
+      const ttLeader = document.getElementById('ttLeader');
+      const ttMeta = document.getElementById('ttMeta');
+
+      svg.querySelectorAll('.radar-vertex').forEach(circle => {
+        const gameId = circle.getAttribute('data-game-id');
+        const game = state.games.find(g => g.id === gameId);
+        const bestVal = activeRow ? activeRow.gameBests[gameId] : null;
+
+        circle.addEventListener('mouseenter', () => {
+          circle.setAttribute('r', '7.5');
+          ttTitle.textContent = game.name;
+          ttScore.textContent = bestVal !== null
+            ? `Your Best: ${bestVal}% (Target: ${game.targetScore}%)`
+            : `Not played yet (Target: ${game.targetScore}%)`;
+
+          if (showLeader) {
+            const lBest = topLeader.gameBests[gameId];
+            ttLeader.textContent = `#1 ${topLeader.callsign}: ${lBest !== null ? lBest + '%' : '--'}`;
+            ttLeader.classList.remove('hidden');
+          } else {
+            ttLeader.classList.add('hidden');
+          }
+          ttMeta.textContent = '';
+
+          tooltip.classList.remove('hidden');
+          const rect = svg.parentElement.getBoundingClientRect();
+          const cRect = circle.getBoundingClientRect();
+          tooltip.style.left = `${Math.min(Math.max(8, cRect.left - rect.left - 75), rect.width - 195)}px`;
+          tooltip.style.top = `${Math.max(8, cRect.top - rect.top - 74)}px`;
+        });
+
+        circle.addEventListener('mouseleave', () => {
+          circle.setAttribute('r', '5');
+          tooltip.classList.add('hidden');
+        });
+
+      });
+    }
+
+    // Live Shared Leaderboard Table
+    function renderLeaderboard(standings) {
+      const tbody = document.getElementById('leaderboardTableBody');
+      const countBadge = document.getElementById('leaderboardPilotCount');
+      const scoreHeader = document.getElementById('lbScoreColHeader');
+      const btnOverall = document.getElementById('btnLbOverall');
+      const gameSelect = document.getElementById('lbGameSelect');
+
+      countBadge.textContent = `${standings.length} CALLSIGN${standings.length === 1 ? '' : 'S'}`;
+
+      let rows = [...standings];
+      const isOverall = state.leaderboardMode === 'overall';
+
+      if (isOverall) {
+        scoreHeader.textContent = 'Total Score (/700)';
+        btnOverall.className = 'rounded-md bg-cyan-500/20 px-3 py-1.5 font-mono text-[11px] font-bold text-cyan-300 transition';
+        gameSelect.className = 'rounded-md bg-transparent px-2.5 py-1.5 font-mono text-[11px] font-semibold text-slate-400 focus:bg-slate-900 focus:outline-none';
+      } else {
+        const g = state.games.find(x => x.id === state.leaderboardMode);
+        scoreHeader.textContent = g ? `${g.shortName} Best` : 'Game Best';
+        btnOverall.className = 'rounded-md px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition';
+        gameSelect.className = 'rounded-md bg-cyan-500/20 px-2.5 py-1.5 font-mono text-[11px] font-bold text-cyan-300 focus:bg-slate-900 focus:outline-none';
+
+        // Sort by selected game's personal best -> game avg -> earliest achieved
+        rows.sort((a, b) => {
+          const aVal = a.gameBests[state.leaderboardMode] ?? -1;
+          const bVal = b.gameBests[state.leaderboardMode] ?? -1;
+          if (bVal !== aVal) return bVal - aVal;
+          const aAvg = a.gameAvgs[state.leaderboardMode] ?? -1;
+          const bAvg = b.gameAvgs[state.leaderboardMode] ?? -1;
+          if (bAvg !== aAvg) return bAvg - aAvg;
+          return (a.gameBestTimes[state.leaderboardMode] ?? Infinity) - (b.gameBestTimes[state.leaderboardMode] ?? Infinity);
+        });
+      }
+
+      if (rows.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="px-4 py-10 text-center text-xs text-slate-400">
+              No callsigns on the live radar yet. Set your Callsign and finish a game to appear on the leaderboard!
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = rows.map((row, idx) => {
+        const rank = idx + 1;
+        const isMe = state.activeCallsign && row.callsign === state.activeCallsign;
+        const rowBg = isMe ? 'bg-cyan-500/10 hover:bg-cyan-500/15' : 'hover:bg-slate-800/40';
+
+        const primaryScoreHtml = isOverall
+          ? `<span class="font-mono text-sm font-bold text-cyan-300">${row.totalScore}</span><span class="font-mono text-[10px] text-slate-500"> /700</span>`
+          : (row.gameBests[state.leaderboardMode] !== null
+              ? `<span class="font-mono text-sm font-bold text-emerald-400">${row.gameBests[state.leaderboardMode]}%</span>`
+              : `<span class="font-mono text-xs text-slate-500">--</span>`);
+
+        const pillsHtml = state.games.map(g => {
+          const val = row.gameBests[g.id];
+          const isVer = row.gameBestVerified[g.id];
+          const tone = getScoreTone(val, g.targetScore);
+          const highlight = !isOverall && state.leaderboardMode === g.id ? 'ring-1 ring-cyan-400' : '';
+          return `
+            <span class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] ${tone.badge} ${highlight}" title="${escapeHtml(g.name)}: ${val !== null ? val + '%' : 'Unplayed'} (Target ${g.targetScore}%)${isVer ? ' · Auto-logged PB' : ''}">
+              <span class="opacity-70">${g.code}</span>
+              <strong class="font-bold">${val !== null ? Math.round(val) : '--'}</strong>
+              ${isVer ? '<span class="text-emerald-400" title="Auto-logged">✓</span>' : ''}
+            </span>
+          `;
+        }).join('');
+
+        return `
+          <tr class="transition ${rowBg}">
+            <td class="whitespace-nowrap px-4 py-3">${getRankBadgeHtml(rank)}</td>
+            <td class="whitespace-nowrap px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-bold tracking-wider ${isMe ? 'text-cyan-300' : 'text-white'}">${escapeHtml(row.callsign)}</span>
+                ${isMe ? '<span class="rounded bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-cyan-300">YOU</span>' : ''}
+                ${row.verifiedPbCount > 0 ? `<span class="inline-flex items-center gap-0.5 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-300" title="${row.verifiedPbCount}/7 Personal Bests Auto-logged">✓ ${row.verifiedPbCount}/7</span>` : ''}
+              </div>
+            </td>
+            <td class="whitespace-nowrap px-4 py-3">${primaryScoreHtml}</td>
+            <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-300">${row.runs > 0 ? row.avgScore + '%' : '--'}</td>
+            <td class="whitespace-nowrap px-4 py-3 font-mono text-xs ${row.masteredCount === 7 ? 'font-bold text-emerald-400' : 'text-slate-300'}">${row.masteredCount}/7</td>
+            <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-400">${row.runs}</td>
+            <td class="px-4 py-3">
+              <div class="flex flex-wrap gap-1">${pillsHtml}</div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // 7 Game Launcher Cards with Live Record Holder Badges
+    function renderGamesGrid(activeRow) {
+      const grid = document.getElementById('gamesGrid');
+      grid.innerHTML = state.games.map(game => {
+        const myBest = activeRow ? activeRow.gameBests[game.id] : null;
+        const tone = getScoreTone(myBest, game.targetScore);
+        const catBadge = CATEGORY_COLORS[game.category] || 'border-slate-700 bg-slate-800 text-slate-300';
+        const icon = MODULE_ICONS[game.id] || '';
+        const barWidth = myBest !== null ? Math.min(100, Math.max(0, myBest)) : 0;
+        const recordHolder = getGameRecordHolder(game.id);
+
+        const recordHtml = recordHolder
+          ? `<div class="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 font-mono text-[10px] text-amber-300" title="Current #1 Live Record Holder">
+               <span>★</span>
+               <span class="font-bold">${escapeHtml(recordHolder.callsign)}</span>
+               <span class="text-amber-200">${recordHolder.score}%</span>
+             </div>`
+          : `<div class="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900/80 px-2 py-1 font-mono text-[10px] text-slate-500">
+               NO RECORD YET
+             </div>`;
+
+        return `
+          <article class="group flex flex-col justify-between rounded-xl border border-slate-800 bg-[#0d1526]/95 p-5 shadow-lg transition hover:border-cyan-500/40 hover:bg-[#111c33]">
+            <div>
+              <!-- Header: Icon & Category -->
+              <div class="mb-3 flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-cyan-400 transition group-hover:border-cyan-500/40 group-hover:text-emerald-400">
+                    ${icon}
+                  </div>
+                  <div>
+                    <span class="inline-block rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${catBadge}">
+                      ${escapeHtml(game.category)}
+                    </span>
+                    <div class="mt-0.5 font-mono text-[10px] text-slate-400">TARGET: <strong class="text-slate-200">${game.targetScore}%</strong></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Title & Description -->
+              <h3 class="text-base font-bold text-white">${escapeHtml(game.name)}</h3>
+              <p class="mt-1 text-xs leading-relaxed text-slate-400">${escapeHtml(game.description)}</p>
+
+              <!-- Live Record Holder Row -->
+              <div class="mt-3 flex items-center justify-between gap-2">
+                <span class="font-mono text-[10px] uppercase tracking-wider text-slate-500">Live Record</span>
+                ${recordHtml}
+              </div>
+
+              <!-- Active Callsign Personal Best -->
+              <div class="mt-3 rounded-lg border border-slate-800/90 bg-[#070c17]/75 p-3">
+                <div class="mb-1.5 flex items-baseline justify-between">
+                  <span class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Your Best</span>
+                  <div class="flex items-center gap-2">
+                    <span class="rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${tone.badge}">${tone.label}</span>
+                    <span class="font-mono text-base font-bold ${tone.text}">${myBest !== null ? myBest + '%' : '--%'}</span>
+                  </div>
+                </div>
+                <div class="relative h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div class="h-full rounded-full transition-all duration-500 ${tone.bar}" style="width: ${barWidth}%"></div>
+                  <div class="absolute top-0 bottom-0 w-0.5 bg-white/70" style="left: ${game.targetScore}%" title="Target: ${game.targetScore}%"></div>
+                </div>
+                ${renderSparklineHtml(game.id, game.targetScore)}
+              </div>
+            </div>
+
+            <!-- Footer Actions -->
+            <div class="mt-4 space-y-2.5">
+              <div class="truncate font-mono text-[10px] text-slate-500" title="${escapeHtml(game.filename)}">
+                LINK: ${game.filename ? escapeHtml(game.filename) : 'not set'}
+              </div>
+              <div class="grid grid-cols-1 gap-2">
+                ${game.filename ? `
+                <a href="${escapeHtml(game.filename)}" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500 hover:text-slate-950">
+                  <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                  Launch
+                </a>` : `
+                <span class="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-2 text-xs font-semibold text-slate-500">
+                  Link not set
+                </span>`}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderDropdowns() {
+      const lbSelect = document.getElementById('lbGameSelect');
+      lbSelect.innerHTML = `<option value="overall">Per-Game Ranking...</option>` +
+        state.games.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
+      lbSelect.value = state.leaderboardMode;
+
+      const histSelect = document.getElementById('historyFilterGame');
+      const curHist = histSelect.value || 'all';
+      histSelect.innerHTML = `<option value="all">All 7 Modules</option>` +
+        state.games.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
+      histSelect.value = curHist;
+    }
+
+    // Live Flight Log Table (My Logs vs All Candidates)
+    function renderFlightLog() {
+      const tbody = document.getElementById('historyTableBody');
+      const filterGame = document.getElementById('historyFilterGame').value;
+      const searchText = document.getElementById('historySearch').value.trim().toLowerCase();
+
+      const btnAll = document.getElementById('btnFeedAll');
+      const btnMine = document.getElementById('btnFeedMine');
+      if (state.feedMode === 'all') {
+        btnAll.className = 'rounded-md bg-cyan-500/20 px-3 py-1.5 font-bold text-cyan-300 transition';
+        btnMine.className = 'rounded-md px-3 py-1.5 font-semibold text-slate-400 transition hover:text-slate-200';
+      } else {
+        btnMine.className = 'rounded-md bg-cyan-500/20 px-3 py-1.5 font-bold text-cyan-300 transition';
+        btnAll.className = 'rounded-md px-3 py-1.5 font-semibold text-slate-400 transition hover:text-slate-200';
+      }
+
+      const filtered = state.scores
+        .filter(s => state.feedMode === 'all' || (state.activeCallsign && s.callsign === state.activeCallsign))
+        .filter(s => filterGame === 'all' || s.gameId === filterGame)
+        .filter(s => {
+          if (!searchText) return true;
+          const game = state.games.find(g => g.id === s.gameId);
+          const hay = `${s.callsign || ''} ${game ? game.name : ''} ${s.notes || ''} ${s.rawScore || ''}`.toLowerCase();
+          return hay.includes(searchText);
+        })
+        .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="px-4 py-10 text-center text-xs text-slate-500">
+              ${state.feedMode === 'mine' && !state.activeCallsign
+                ? 'Set your Callsign to view your personal flight logs.'
+                : 'No flight logs match your current view.'}
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered.slice(0, 60).map(s => {
+        const game = state.games.find(g => g.id === s.gameId) || { name: s.gameId, targetScore: 85 };
+        const tone = getScoreTone(s.score, game.targetScore);
+        const rawTime = [s.rawScore, s.duration].filter(Boolean).join(' · ') || '—';
+        const isMine = state.activeCallsign && s.callsign === state.activeCallsign;
+
+        return `
+          <tr class="transition hover:bg-slate-800/40">
+            <td class="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-slate-400">${formatTimestamp(s.createdAt)}</td>
+            <td class="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold ${isMine ? 'text-cyan-300' : 'text-white'}">${escapeHtml(s.callsign)}</td>
+            <td class="whitespace-nowrap px-4 py-3 text-slate-200">${escapeHtml(game.name)}</td>
+            <td class="whitespace-nowrap px-4 py-3">
+              <span class="inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-xs font-bold ${tone.badge}">${s.score}%</span>
+            </td>
+            <td class="whitespace-nowrap px-4 py-3">${getSourceBadgeHtml(s)}</td>
+            <td class="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-slate-300">${escapeHtml(rawTime)}</td>
+            <td class="max-w-xs truncate px-4 py-3 text-slate-400" title="${escapeHtml(s.notes || '')}">${escapeHtml(s.notes || '—')}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderRosterPicker(standings) {
+      const container = document.getElementById('rosterListContainer');
+      const countBadge = document.getElementById('rosterCountBadge');
+      countBadge.textContent = `${standings.length} pilot${standings.length === 1 ? '' : 's'}`;
+
+      if (standings.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500">No callsigns registered yet. Be the first on radar!</p>`;
+        return;
+      }
+
+      container.innerHTML = standings.map(row => {
+        const isActive = row.callsign === state.activeCallsign;
+        const cls = isActive
+          ? 'border-cyan-400 bg-cyan-500/20 text-white'
+          : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200';
+        return `
+          <button type="button" data-pick-callsign="${escapeHtml(row.callsign)}" class="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition ${cls}">
+            <span>${escapeHtml(row.callsign)}</span>
+            <span class="text-[10px] font-normal text-cyan-400">${row.totalScore}pts</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 7. MODALS & TOASTS
+    // =========================================================================
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function openCallsignModal() {
+      document.getElementById('callsignError').classList.add('hidden');
+      document.getElementById('callsignInput').value = state.activeCallsign || '';
+      openModal('callsignModal');
+      setTimeout(() => document.getElementById('callsignInput').focus(), 50);
+    }
+
+    function showToast(message, tone = 'emerald') {
+      const container = document.getElementById('toastContainer');
+      const toneMap = {
+        emerald: 'border-emerald-500/40 bg-slate-900 text-emerald-300',
+        cyan: 'border-cyan-500/40 bg-slate-900 text-cyan-300',
+        amber: 'border-amber-500/40 bg-slate-900 text-amber-300',
+        red: 'border-red-500/40 bg-slate-900 text-red-300'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-2 rounded-xl border px-4 py-2.5 font-mono text-xs font-medium shadow-2xl transition-all duration-300 ${toneMap[tone] || toneMap.emerald}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    async function setActiveCallsign(callsign) {
+      const clean = sanitizeCallsign(callsign);
+      if (clean.length < 2 || clean.length > 16) {
+        const errEl = document.getElementById('callsignError');
+        errEl.textContent = 'Callsign must be 2–16 letters, numbers, or hyphens.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      state.activeCallsign = clean;
+      closeModal('callsignModal');
+      renderAll();
+      saveUserPreferences();
+      showToast(`Active Callsign set to ${clean}.`, 'cyan');
+    }
+
+    // =========================================================================
+    // 8. EVENT LISTENERS & BOOTSTRAP
+    // =========================================================================
+    function bindEvents() {
+      // Modal close buttons & backdrop clicks
+      document.querySelectorAll('[data-close-modal]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
+      });
+
+      ['callsignModal'].forEach(id => {
+        const modal = document.getElementById(id);
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) closeModal(id);
+        });
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          ['callsignModal'].forEach(closeModal);
+        }
+      });
+
+      // Header & Banner buttons
+      document.getElementById('btnCallsignSwitcher').addEventListener('click', openCallsignModal);
+      document.getElementById('btnBannerSetCallsign').addEventListener('click', openCallsignModal);
+
+      // Callsign Form & Live Roster Picker
+      const csInput = document.getElementById('callsignInput');
+      csInput.addEventListener('input', () => {
+        csInput.value = sanitizeCallsign(csInput.value);
+        document.getElementById('callsignError').classList.add('hidden');
+      });
+
+      document.getElementById('callsignForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        setActiveCallsign(csInput.value);
+      });
+
+      document.getElementById('rosterListContainer').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-pick-callsign]');
+        if (!btn) return;
+        setActiveCallsign(btn.getAttribute('data-pick-callsign'));
+      });
+
+      // Radar #1 Leader Overlay Toggle
+      document.getElementById('btnToggleLeaderOverlay').addEventListener('click', () => {
+        state.showLeaderOverlay = !state.showLeaderOverlay;
+        renderAll();
+      });
+
+      // Leaderboard View Toggles
+      document.getElementById('btnLbOverall').addEventListener('click', () => {
+        state.leaderboardMode = 'overall';
+        renderAll();
+      });
+
+      document.getElementById('lbGameSelect').addEventListener('change', (e) => {
+        state.leaderboardMode = e.target.value;
+        renderAll();
+      });
+
+      // Flight Log Feed Toggle & Filters
+      document.getElementById('btnFeedAll').addEventListener('click', () => {
+        state.feedMode = 'all';
+        renderFlightLog();
+      });
+
+      document.getElementById('btnFeedMine').addEventListener('click', () => {
+        state.feedMode = 'mine';
+        renderFlightLog();
+      });
+
+      document.getElementById('historyFilterGame').addEventListener('change', renderFlightLog);
+      document.getElementById('historySearch').addEventListener('input', renderFlightLog);
+
+
+      // Export JSON Snapshot
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        try {
+          const payload = {
+            exportedAt: new Date().toISOString(),
+            activeCallsign: state.activeCallsign,
+            standings: computeSquadronStandings(),
+            scores: state.scores
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `atc-squadron-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast('Squadron telemetry exported to JSON.', 'emerald');
+        } catch (err) {
+          console.error(err);
+          showToast('Export failed.', 'red');
+        }
+      });
+    }
+
+    // Live Zulu (UTC) Aviation Clock
+    function startUtcClock() {
+      const clockEl = document.getElementById('utcClock');
+      const tick = () => {
+        const now = new Date();
+        const hh = String(now.getUTCHours()).padStart(2, '0');
+        const mm = String(now.getUTCMinutes()).padStart(2, '0');
+        const ss = String(now.getUTCSeconds()).padStart(2, '0');
+        clockEl.textContent = `${hh}:${mm}:${ss}Z`;
+      };
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    // Boot Sequence
+    bindEvents();
+    startUtcClock();
+    initSheetSync();
+  </script>
+</body>
+</html>

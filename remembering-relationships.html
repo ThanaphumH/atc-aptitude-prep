@@ -1,0 +1,2657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // ATC player key: a random id kept in this browser and sent with every save,
+  // so the sheet owner can see which saves came from the same browser.
+  window.atcPlayerKey = function () {
+    var KEY = 'atc_player_key';
+    try {
+      var k = window.localStorage.getItem(KEY);
+      if (!k || !/^[a-f0-9]{32}$/.test(k)) {
+        var a = new Uint8Array(16);
+        window.crypto.getRandomValues(a);
+        k = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        window.localStorage.setItem(KEY, k);
+      }
+      return k;
+    } catch (e) { return ''; }
+  };
+</script>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Remembering Relationships</title>
+  <style>
+    /* =========================================================================
+       DESIGN TOKENS & THEME VARIABLES (AVIATION CONSOLE — LIGHT / DARK)
+       ========================================================================= */
+    :root {
+      --bg: #e9eef4;
+      --bg-grid: rgba(15, 23, 42, 0.045);
+      --surface: #ffffff;
+      --surface-alt: #f3f6fa;
+      --surface-hover: #e8eff7;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+      --text: #0b1324;
+      --text-muted: #475569;
+      --text-subtle: #64748b;
+
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --accent-soft: rgba(2, 132, 199, 0.1);
+      --accent-glow: rgba(2, 132, 199, 0.28);
+      --accent-text: #ffffff;
+
+      --hud-bracket: rgba(2, 132, 199, 0.45);
+
+      --pass: #15803d;
+      --pass-bg: #dcfce7;
+      --pass-border: #86efac;
+
+      --fail: #dc2626;
+      --fail-bg: #fee2e2;
+      --fail-border: #fca5a5;
+
+      --warn: #b45309;
+      --warn-bar: #d97706;
+
+      --bar-track: #dbe4ef;
+      --bar-fill: linear-gradient(90deg, #0284c7, #0ea5e9);
+
+      --key-bg: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      --key-hover: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+      --key-active: #dbe4ef;
+      --key-shadow: 0 4px 0 #cbd5e1, 0 6px 12px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff;
+      --key-shadow-active: 0 1px 0 #cbd5e1, 0 2px 4px rgba(15, 23, 42, 0.06);
+
+      --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 12px 32px rgba(15, 23, 42, 0.07);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #070d17;
+      --bg-grid: rgba(56, 189, 248, 0.045);
+      --surface: #0e1726;
+      --surface-alt: #132034;
+      --surface-hover: #1a2a44;
+      --border: #1e314d;
+      --border-strong: #2e486f;
+      --text: #eef6ff;
+      --text-muted: #93adc9;
+      --text-subtle: #647c99;
+
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --accent-text: #041322;
+
+      --hud-bracket: rgba(56, 189, 248, 0.5);
+
+      --pass: #34d399;
+      --pass-bg: rgba(16, 185, 129, 0.14);
+      --pass-border: rgba(52, 211, 153, 0.38);
+
+      --fail: #f87171;
+      --fail-bg: rgba(239, 68, 68, 0.16);
+      --fail-border: rgba(248, 113, 113, 0.42);
+
+      --warn: #fbbf24;
+      --warn-bar: #f59e0b;
+
+      --bar-track: #16243a;
+      --bar-fill: linear-gradient(90deg, #0284c7, #38bdf8);
+
+      --key-bg: linear-gradient(180deg, #16243a 0%, #0f1a2c 100%);
+      --key-hover: linear-gradient(180deg, #1d2f4b 0%, #152338 100%);
+      --key-active: #0c1524;
+      --key-shadow: 0 4px 0 #050a12, 0 6px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(148, 197, 255, 0.12);
+      --key-shadow-active: 0 1px 0 #050a12, 0 2px 4px rgba(0, 0, 0, 0.35);
+
+      --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.4), 0 16px 38px rgba(0, 0, 0, 0.35);
+    }
+
+    /* =========================================================================
+       RESET & BASE LAYOUT
+       ========================================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(var(--bg-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+      background-size: 28px 28px;
+      background-position: center top;
+      color: var(--text);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      touch-action: manipulation;
+      line-height: 1.45;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    button {
+      font-family: inherit;
+      color: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @keyframes screenFadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* =========================================================================
+       TOP BAR (TELEMETRY STRIP)
+       ========================================================================= */
+    .topbar {
+      width: 100%;
+      max-width: 840px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 60px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-mark::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent-glow);
+      flex-shrink: 0;
+    }
+
+    .play-status {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: 0.02em;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .exit-btn {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .exit-btn:hover {
+      background: var(--fail-bg);
+      border-color: var(--fail-border);
+      color: var(--fail);
+    }
+
+    /* =========================================================================
+       MAIN STAGE CONTAINER
+       ========================================================================= */
+    .stage {
+      flex: 1;
+      width: 100%;
+      max-width: 840px;
+      margin: 0 auto;
+      padding: 8px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .screen {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      animation: screenFadeIn 0.2s ease-out;
+    }
+
+    /* =========================================================================
+       MENU SCREEN
+       ========================================================================= */
+    .menu-card {
+      width: 100%;
+      max-width: 540px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--card-shadow);
+      padding: clamp(22px, 4vw, 34px);
+    }
+
+    .menu-header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .menu-title {
+      margin: 0 0 8px;
+      font-size: clamp(1.5rem, 4.5vw, 1.95rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .menu-subtitle {
+      margin: 0;
+      font-size: 0.93rem;
+      color: var(--text-muted);
+    }
+
+    .level-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+
+    .level-card {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border);
+      background: var(--surface-alt);
+      text-align: left;
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+    }
+
+    .level-card:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .level-card.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 1px var(--accent), 0 4px 14px var(--accent-glow);
+    }
+
+    .level-card-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .level-card-title {
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .level-card-desc {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .level-score-pill {
+      flex-shrink: 0;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .level-score-pill.pass {
+      background: var(--pass-bg);
+      color: var(--pass);
+      border-color: var(--pass-border);
+    }
+
+    .level-score-pill.fail {
+      background: var(--fail-bg);
+      color: var(--fail);
+      border-color: var(--fail-border);
+    }
+
+    .menu-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      min-height: 48px;
+      padding: 12px 20px;
+      border-radius: var(--radius-md);
+      border: none;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-size: 0.98rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      box-shadow: 0 4px 14px var(--accent-glow);
+      transition: background-color 0.15s ease, transform 0.08s ease, box-shadow 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      box-shadow: 0 6px 18px var(--accent-glow);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px);
+    }
+
+    .btn-secondary {
+      width: 100%;
+      min-height: 46px;
+      padding: 11px 20px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 0.95rem;
+      font-weight: 700;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+    }
+
+    .btn-secondary:active {
+      transform: translateY(1px);
+    }
+
+    .kbd-hints {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+      font-size: 0.77rem;
+      color: var(--text-subtle);
+    }
+
+    .kbd-hint-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      box-shadow: 0 1px 0 var(--border-strong);
+    }
+
+    /* =========================================================================
+       MEMORISE SCREEN (HUD INSTRUMENT DISPLAY)
+       ========================================================================= */
+    .play-panel {
+      width: 100%;
+      max-width: 500px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .memorise-box {
+      position: relative;
+      width: 100%;
+      min-height: clamp(200px, 35vh, 270px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--card-shadow);
+      padding: 32px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      overflow: hidden;
+    }
+
+    /* Subtle aviation HUD corner brackets */
+    .memorise-box::before,
+    .memorise-box::after {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+    }
+
+    .memorise-box::before {
+      top: 12px;
+      left: 12px;
+      border-top: 2px solid var(--hud-bracket);
+      border-left: 2px solid var(--hud-bracket);
+      border-top-left-radius: 4px;
+    }
+
+    .memorise-box::after {
+      bottom: 12px;
+      right: 12px;
+      border-bottom: 2px solid var(--hud-bracket);
+      border-right: 2px solid var(--hud-bracket);
+      border-bottom-right-radius: 4px;
+    }
+
+    .phase-label {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--accent);
+    }
+
+    .memorise-text {
+      font-family: var(--font-mono);
+      font-size: clamp(2.5rem, 10vw, 4.1rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      line-height: 1.15;
+    }
+
+    .memorise-ready {
+      font-family: var(--font-mono);
+      font-size: clamp(1.5rem, 5.5vw, 2.1rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--bar-track);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin-top: 16px;
+    }
+
+    .progress-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--bar-fill);
+      transform-origin: left center;
+      transform: scaleX(1);
+      will-change: transform;
+      transition: background 0.2s ease;
+    }
+
+    .progress-fill.warn {
+      background: var(--warn-bar);
+    }
+
+    .progress-fill.danger {
+      background: var(--fail);
+    }
+
+    /* =========================================================================
+       ANSWER SCREEN & AVIONICS PHONE KEYPAD
+       ========================================================================= */
+    .answer-panel {
+      width: 100%;
+      max-width: 390px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .prompt-area {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .prompt-letter {
+      font-family: var(--font-mono);
+      font-size: clamp(3.8rem, 14vw, 5.4rem);
+      font-weight: 800;
+      line-height: 1;
+      color: var(--text);
+      margin: 6px 0 8px;
+      text-shadow: 0 2px 16px var(--accent-glow);
+    }
+
+    .answer-feedback {
+      height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 0.96rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--fail);
+    }
+
+    .answer-progress-wrap {
+      width: 100%;
+      margin-bottom: 20px;
+    }
+
+    .answer-progress-wrap .progress-track {
+      margin-top: 0;
+    }
+
+    .keypad {
+      width: 100%;
+      max-width: 316px;
+      padding: 14px;
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--card-shadow);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: clamp(9px, 2.2vw, 12px);
+    }
+
+    .key-btn {
+      height: clamp(54px, 10.5vh, 66px);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--key-bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: clamp(1.35rem, 4.5vw, 1.65rem);
+      font-weight: 800;
+      box-shadow: var(--key-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.08s ease, border-color 0.08s ease, transform 0.06s ease, box-shadow 0.06s ease, color 0.08s ease;
+    }
+
+    .key-btn:hover {
+      background: var(--key-hover);
+      border-color: var(--border-strong);
+    }
+
+    .key-btn:active {
+      background: var(--key-active);
+      transform: translateY(3px);
+      box-shadow: var(--key-shadow-active);
+    }
+
+    .key-btn.key-zero {
+      grid-column: 2;
+    }
+
+    .key-btn.key-correct {
+      background: var(--pass) !important;
+      border-color: var(--pass) !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 16px rgba(34, 197, 94, 0.45);
+      transform: translateY(2px);
+    }
+
+    .key-btn.key-wrong {
+      background: var(--fail) !important;
+      border-color: var(--fail) !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.45);
+      transform: translateY(2px);
+    }
+
+    /* =========================================================================
+       RESULTS SCREENS (LEVEL RESULT & FINAL SUMMARY)
+       ========================================================================= */
+    .result-card {
+      width: 100%;
+      max-width: 790px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--card-shadow);
+      padding: clamp(18px, 3.5vw, 28px);
+    }
+
+    .result-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .result-title-group h2 {
+      margin: 0 0 4px;
+      font-size: clamp(1.3rem, 3.5vw, 1.6rem);
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .result-subtext {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .result-metrics {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .score-summary {
+      text-align: right;
+      font-family: var(--font-mono);
+    }
+
+    .score-big {
+      font-size: clamp(1.35rem, 3.8vw, 1.75rem);
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .score-pct {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border: 1px solid transparent;
+    }
+
+    .badge-pass {
+      background: var(--pass-bg);
+      color: var(--pass);
+      border-color: var(--pass-border);
+    }
+
+    .badge-fail {
+      background: var(--fail-bg);
+      color: var(--fail);
+      border-color: var(--fail-border);
+    }
+
+    .badge-sm {
+      padding: 3px 9px;
+      font-size: 0.74rem;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 20px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      text-align: left;
+    }
+
+    thead th {
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody td, tfoot td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tfoot td {
+      background: var(--surface-alt);
+      border-top: 2px solid var(--border-strong);
+      border-bottom: none;
+      font-weight: 800;
+    }
+
+    .col-num {
+      width: 48px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .col-score {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .slot-cell {
+      min-width: 112px;
+      font-family: var(--font-mono);
+    }
+
+    .slot-cell.wrong {
+      background: var(--fail-bg);
+    }
+
+    .slot-expr {
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .slot-val {
+      color: var(--text-muted);
+      font-weight: 600;
+      margin-left: 4px;
+    }
+
+    .slot-wrong-note {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--fail);
+      white-space: nowrap;
+    }
+
+    .result-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    .result-actions .btn-primary,
+    .result-actions .btn-secondary {
+      width: auto;
+      min-width: 164px;
+    }
+
+    /* =========================================================================
+       RESPONSIVE TWEAKS
+       ========================================================================= */
+    @media (max-width: 640px) {
+      .topbar {
+        padding: 10px 12px;
+        min-height: 52px;
+      }
+
+      .stage {
+        padding: 4px 12px 18px;
+      }
+
+      .kbd-hints {
+        display: none;
+      }
+
+      .result-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .score-summary {
+        text-align: left;
+      }
+
+      .result-actions {
+        flex-direction: column;
+      }
+
+      .result-actions .btn-primary,
+      .result-actions .btn-secondary {
+        width: 100%;
+      }
+
+      thead th, tbody td, tfoot td {
+        padding: 8px 8px;
+        font-size: 0.82rem;
+      }
+
+      .slot-cell {
+        min-width: 88px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- =======================================================================
+       TOP BAR (Brand / Play Status, Theme Toggle, Exit Button)
+       ======================================================================= -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span id="brand-mark" class="brand-mark">Remembering Relationships</span>
+      <span id="play-status" class="play-status tabular hidden" aria-live="polite"></span>
+    </div>
+    <div class="topbar-right">
+      <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle light and dark mode" title="Toggle light/dark mode">
+        <span id="theme-icon" aria-hidden="true"></span>
+        <span id="theme-label">Theme</span>
+      </button>
+      <button id="exit-btn" class="exit-btn hidden" type="button">Exit</button>
+    </div>
+  </header>
+
+  <!-- =======================================================================
+       MAIN STAGE
+       ======================================================================= -->
+  <main class="stage">
+    <!-- 1. MENU SCREEN -->
+    <section id="screen-menu" class="screen" aria-label="Main Menu">
+      <div class="menu-card">
+        <div class="menu-header">
+          <h1 class="menu-title">Remembering Relationships</h1>
+          <p class="menu-subtitle">Memorise the values and relationships for A, B, and C, then recall each value on demand.</p>
+        </div>
+
+        <div class="level-list" role="radiogroup" aria-label="Select Level">
+          <button type="button" class="level-card selected" data-level="1" role="radio" aria-checked="true">
+            <div class="level-card-info">
+              <span class="level-card-title">Level 1</span>
+              <span class="level-card-desc">Three plain numbers</span>
+            </div>
+            <span id="last-score-1" class="level-score-pill tabular">Not played</span>
+          </button>
+
+          <button type="button" class="level-card" data-level="2" role="radio" aria-checked="false">
+            <div class="level-card-info">
+              <span class="level-card-title">Level 2</span>
+              <span class="level-card-desc">Two numbers and one equation</span>
+            </div>
+            <span id="last-score-2" class="level-score-pill tabular">Not played</span>
+          </button>
+
+          <button type="button" class="level-card" data-level="3" role="radio" aria-checked="false">
+            <div class="level-card-info">
+              <span class="level-card-title">Level 3</span>
+              <span class="level-card-desc">One number and two equations</span>
+            </div>
+            <span id="last-score-3" class="level-score-pill tabular">Not played</span>
+          </button>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-start-level" class="btn-primary" type="button">Start Level 1</button>
+          <button id="btn-play-all" class="btn-secondary" type="button">Play all (Level 1 → 3)</button>
+        </div>
+
+        <div class="kbd-hints" aria-hidden="true">
+          <span class="kbd-hint-item"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Select level</span>
+          <span class="kbd-hint-item"><kbd>Enter</kbd> Start</span>
+          <span class="kbd-hint-item"><kbd>P</kbd> Play all</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. MEMORISE SCREEN (Get ready… / A = … / B = … / C = …) -->
+    <section id="screen-memorise" class="screen hidden" aria-label="Memorise Phase">
+      <div class="play-panel">
+        <div class="memorise-box">
+          <div id="memorise-phase-label" class="phase-label">Memorise</div>
+          <div id="memorise-content" class="memorise-text tabular" aria-live="assertive">Get ready…</div>
+        </div>
+        <div id="memorise-progress-track" class="progress-track">
+          <div id="memorise-progress-fill" class="progress-fill"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. ANSWER SCREEN (Letter prompt + Phone Keypad) -->
+    <section id="screen-answer" class="screen hidden" aria-label="Answer Phase">
+      <div class="answer-panel">
+        <div class="prompt-area">
+          <div class="phase-label">Enter value for</div>
+          <div id="answer-letter" class="prompt-letter" aria-live="assertive">A</div>
+          <div id="answer-feedback" class="answer-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="answer-progress-wrap">
+          <div class="progress-track">
+            <div id="answer-progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="keypad" role="group" aria-label="Numeric Keypad">
+          <button type="button" class="key-btn tabular" data-digit="1">1</button>
+          <button type="button" class="key-btn tabular" data-digit="2">2</button>
+          <button type="button" class="key-btn tabular" data-digit="3">3</button>
+          <button type="button" class="key-btn tabular" data-digit="4">4</button>
+          <button type="button" class="key-btn tabular" data-digit="5">5</button>
+          <button type="button" class="key-btn tabular" data-digit="6">6</button>
+          <button type="button" class="key-btn tabular" data-digit="7">7</button>
+          <button type="button" class="key-btn tabular" data-digit="8">8</button>
+          <button type="button" class="key-btn tabular" data-digit="9">9</button>
+          <button type="button" class="key-btn key-zero tabular" data-digit="0">0</button>
+        </div>
+
+        <div class="kbd-hints" aria-hidden="true">
+          <span class="kbd-hint-item"><kbd>0</kbd>–<kbd>9</kbd> Answer</span>
+          <span class="kbd-hint-item"><kbd>Esc</kbd> Exit</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. LEVEL RESULT SCREEN -->
+    <section id="screen-level-result" class="screen hidden" aria-label="Level Results">
+      <div class="result-card">
+        <div class="result-header">
+          <div class="result-title-group">
+            <h2 id="level-result-title">Level 1 Results</h2>
+            <p class="result-subtext">Pass mark: 80% (24 / 30)</p>
+          </div>
+          <div class="result-metrics">
+            <div class="score-summary tabular">
+              <div id="level-result-score" class="score-big">0 / 30</div>
+              <div id="level-result-pct" class="score-pct">0%</div>
+            </div>
+            <span id="level-result-badge" class="badge badge-pass">PASS</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-num">#</th>
+                <th>A</th>
+                <th>B</th>
+                <th>C</th>
+                <th class="col-score">Score</th>
+              </tr>
+            </thead>
+            <tbody id="level-result-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="result-actions">
+          <button id="btn-level-result-menu" class="btn-secondary" type="button">Menu</button>
+          <button id="btn-level-result-continue" class="btn-primary" type="button">Play Level 1 Again</button>
+        </div>
+
+        <div class="kbd-hints" aria-hidden="true">
+          <span class="kbd-hint-item"><kbd>Enter</kbd> Continue</span>
+          <span class="kbd-hint-item"><kbd>Esc</kbd> Menu</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. FINAL PLAY-ALL SUMMARY SCREEN -->
+    <section id="screen-final-result" class="screen hidden" aria-label="Final Summary">
+      <div class="result-card">
+        <div class="result-header">
+          <div class="result-title-group">
+            <h2>Overall Summary (Levels 1 → 3)</h2>
+            <p id="final-passed-count" class="result-subtext">Passed 0 of 3 levels</p>
+          </div>
+          <div class="result-metrics">
+            <div class="score-summary tabular">
+              <div id="final-result-score" class="score-big">0 / 90</div>
+              <div id="final-result-pct" class="score-pct">0%</div>
+            </div>
+            <span id="final-result-badge" class="badge badge-fail">FAIL</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Level</th>
+                <th>Score</th>
+                <th>Percentage</th>
+                <th class="col-score">Result</th>
+              </tr>
+            </thead>
+            <tbody id="final-result-tbody"></tbody>
+            <tfoot id="final-result-tfoot"></tfoot>
+          </table>
+        </div>
+
+        <div class="result-actions">
+          <button id="btn-final-menu" class="btn-secondary" type="button">Menu</button>
+          <button id="btn-final-again" class="btn-primary" type="button">Play All Again</button>
+        </div>
+
+        <div class="kbd-hints" aria-hidden="true">
+          <span class="kbd-hint-item"><kbd>Enter</kbd> Play all again</span>
+          <span class="kbd-hint-item"><kbd>Esc</kbd> Menu</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =======================================================================
+         CONSTANTS & CONFIGURATION
+         ======================================================================= */
+      const SLOTS = ['A', 'B', 'C'];
+      const OPS = ['+', '\u2212', '\u00D7', '\u00F7']; // +, −, ×, ÷
+      const MIN_VAL = 0;
+      const MAX_VAL = 5;
+      const MIN_EQ_NUM = 1;
+      const MAX_EQ_NUM = 5;
+
+      const ROUNDS_PER_LEVEL = 10;
+      const QUESTIONS_PER_ROUND = 3;
+      const TOTAL_PER_LEVEL = ROUNDS_PER_LEVEL * QUESTIONS_PER_ROUND; // 30
+      const PASS_SCORE = 24; // 80% of 30
+
+      const READY_DURATION_MS = 1000;
+      const MEMORISE_DURATION_MS = 3000;
+      const ANSWER_DURATION_MS = 5000;
+      const FEEDBACK_FLASH_MS = 400;
+      const TIMEOUT_SHOW_MS = 600;
+
+      const STORAGE_THEME_KEY = 'rr_theme_v1';
+      const STORAGE_SCORES_KEY = 'rr_last_scores_v1';
+
+      /* =======================================================================
+         UTILITY HELPERS
+         ======================================================================= */
+      function randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = copy[i];
+          copy[i] = copy[j];
+          copy[j] = tmp;
+        }
+        return copy;
+      }
+
+      function pickRandom(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+      }
+
+      function formatPct(score, total) {
+        return Math.round((score / total) * 100);
+      }
+
+      /* =======================================================================
+         TIMER MANAGER (Guarantees zero leaked timeouts or animation frames)
+         ======================================================================= */
+      const Timers = {
+        timeouts: new Set(),
+        rafs: new Set(),
+
+        setTimeout(fn, delay) {
+          const id = window.setTimeout(() => {
+            this.timeouts.delete(id);
+            fn();
+          }, delay);
+          this.timeouts.add(id);
+          return id;
+        },
+
+        requestAnimationFrame(fn) {
+          const id = window.requestAnimationFrame((ts) => {
+            this.rafs.delete(id);
+            fn(ts);
+          });
+          this.rafs.add(id);
+          return id;
+        },
+
+        clearAll() {
+          for (const id of this.timeouts) {
+            window.clearTimeout(id);
+          }
+          this.timeouts.clear();
+          for (const id of this.rafs) {
+            window.cancelAnimationFrame(id);
+          }
+          this.rafs.clear();
+        }
+      };
+
+      /* =======================================================================
+         PUZZLE GENERATOR (STRICT RULES FOR LEVELS 1, 2, AND 3)
+         ======================================================================= */
+
+      /**
+       * Evaluates `left op right`. Returns an integer in [0, 5] or null if invalid
+       * (negative, > 5, division by zero, or non-exact division).
+       */
+      function evalOp(left, op, right) {
+        let res;
+        switch (op) {
+          case '+':
+            res = left + right;
+            break;
+          case '\u2212':
+            res = left - right;
+            break;
+          case '\u00D7':
+            res = left * right;
+            break;
+          case '\u00F7':
+            if (right === 0 || left % right !== 0) return null;
+            res = left / right;
+            break;
+          default:
+            return null;
+        }
+        if (!Number.isInteger(res) || res < MIN_VAL || res > MAX_VAL) {
+          return null;
+        }
+        return res;
+      }
+
+      /**
+       * Generates all valid equations made of EXACTLY one letter and one number (1..5),
+       * excluding pointless `× 1`, `1 ×`, and `÷ 1`.
+       * Optionally filters out a forbidden result (to prevent all-same puzzles).
+       */
+      function getValidLetterNumberEquations(refLetter, refVal, forbiddenVal) {
+        const byOp = { '+': [], '\u2212': [], '\u00D7': [], '\u00F7': [] };
+
+        for (const op of OPS) {
+          for (let n = MIN_EQ_NUM; n <= MAX_EQ_NUM; n++) {
+            // Order 1: Letter op Number (e.g., A + 2, B ÷ 2)
+            const skipLN = (op === '\u00D7' && n === 1) || (op === '\u00F7' && n === 1);
+            if (!skipLN) {
+              const val = evalOp(refVal, op, n);
+              if (val !== null && val !== forbiddenVal) {
+                byOp[op].push({
+                  type: 'eq_ln',
+                  display: `${refLetter} ${op} ${n}`,
+                  value: val,
+                  op,
+                  left: { kind: 'letter', name: refLetter },
+                  right: { kind: 'number', value: n }
+                });
+              }
+            }
+
+            // Order 2: Number op Letter (e.g., 4 − C, 2 × B)
+            const skipNL = (op === '\u00D7' && n === 1);
+            if (!skipNL) {
+              const val = evalOp(n, op, refVal);
+              if (val !== null && val !== forbiddenVal) {
+                byOp[op].push({
+                  type: 'eq_ln',
+                  display: `${n} ${op} ${refLetter}`,
+                  value: val,
+                  op,
+                  left: { kind: 'number', value: n },
+                  right: { kind: 'letter', name: refLetter }
+                });
+              }
+            }
+          }
+        }
+
+        return byOp;
+      }
+
+      /**
+       * Generates all valid equations made of TWO DIFFERENT letters (refA, refB),
+       * in either order (`refA op refB` or `refB op refA`).
+       */
+      function getValidTwoLetterEquations(refA, valA, refB, valB, forbiddenVal) {
+        const byOp = { '+': [], '\u2212': [], '\u00D7': [], '\u00F7': [] };
+        if (refA === refB) return byOp;
+
+        const pairs = [
+          [refA, valA, refB, valB],
+          [refB, valB, refA, valA]
+        ];
+
+        for (const op of OPS) {
+          for (const [lName, lVal, rName, rVal] of pairs) {
+            const val = evalOp(lVal, op, rVal);
+            if (val !== null && val !== forbiddenVal) {
+              byOp[op].push({
+                type: 'eq_ll',
+                display: `${lName} ${op} ${rName}`,
+                value: val,
+                op,
+                left: { kind: 'letter', name: lName },
+                right: { kind: 'letter', name: rName }
+              });
+            }
+          }
+        }
+
+        return byOp;
+      }
+
+      /**
+       * Picks a random equation from an operator-grouped map so all four operators
+       * (+, −, ×, ÷) appear with balanced frequency rather than being dominated by + and −.
+       */
+      function pickBalancedEquation(byOp) {
+        const nonEmptyOps = OPS.filter((op) => byOp[op].length > 0);
+        if (nonEmptyOps.length === 0) return null;
+        const chosenOp = pickRandom(nonEmptyOps);
+        return pickRandom(byOp[chosenOp]);
+      }
+
+      /**
+       * Builds a plain number slot object.
+       */
+      function makePlainSlot(letter, value) {
+        return {
+          letter,
+          type: 'number',
+          display: String(value),
+          value
+        };
+      }
+
+      /**
+       * Builds an equation slot object.
+       */
+      function makeEquationSlot(letter, eq) {
+        return {
+          letter,
+          type: eq.type,
+          display: eq.display,
+          value: eq.value
+        };
+      }
+
+      /**
+       * Generates a single valid puzzle for Level 1, 2, or 3.
+       */
+      function generatePuzzle(level) {
+        // Retry loop guarantees we always satisfy every constraint including no all-same values.
+        for (let attempt = 0; attempt < 200; attempt++) {
+          let slots = {};
+
+          if (level === 1) {
+            const a = randInt(MIN_VAL, MAX_VAL);
+            const b = randInt(MIN_VAL, MAX_VAL);
+            const c = randInt(MIN_VAL, MAX_VAL);
+            if (a === b && b === c) continue;
+            slots = {
+              A: makePlainSlot('A', a),
+              B: makePlainSlot('B', b),
+              C: makePlainSlot('C', c)
+            };
+          } else if (level === 2) {
+            const [p1, p2, e1] = shuffle(SLOTS);
+            const v1 = randInt(MIN_VAL, MAX_VAL);
+            const v2 = randInt(MIN_VAL, MAX_VAL);
+
+            const refLetter = Math.random() < 0.5 ? p1 : p2;
+            const refVal = refLetter === p1 ? v1 : v2;
+            const forbidden = (v1 === v2) ? v1 : null;
+
+            const eq = pickBalancedEquation(getValidLetterNumberEquations(refLetter, refVal, forbidden));
+            if (!eq) continue;
+
+            slots[p1] = makePlainSlot(p1, v1);
+            slots[p2] = makePlainSlot(p2, v2);
+            slots[e1] = makeEquationSlot(e1, eq);
+          } else if (level === 3) {
+            // Strictly acyclic dependency order: P (plain) -> E1 (uses P) -> E2 (uses P and/or E1)
+            const [p, e1, e2] = shuffle(SLOTS);
+            const vP = randInt(MIN_VAL, MAX_VAL);
+
+            const eq1 = pickBalancedEquation(getValidLetterNumberEquations(p, vP, null));
+            if (!eq1) continue;
+            const vE1 = eq1.value;
+
+            const forbidden = (vP === vE1) ? vP : null;
+
+            // 50% preference for a 2-letter equation on E2, 50% for a 1-letter-1-number equation
+            let eq2 = null;
+            const tryTwoLetterFirst = Math.random() < 0.5;
+
+            if (tryTwoLetterFirst) {
+              eq2 = pickBalancedEquation(getValidTwoLetterEquations(p, vP, e1, vE1, forbidden));
+            }
+            if (!eq2) {
+              const refLetter = Math.random() < 0.5 ? p : e1;
+              const refVal = refLetter === p ? vP : vE1;
+              eq2 = pickBalancedEquation(getValidLetterNumberEquations(refLetter, refVal, forbidden));
+            }
+            if (!eq2 && !tryTwoLetterFirst) {
+              eq2 = pickBalancedEquation(getValidTwoLetterEquations(p, vP, e1, vE1, forbidden));
+            }
+            if (!eq2) continue;
+
+            slots[p] = makePlainSlot(p, vP);
+            slots[e1] = makeEquationSlot(e1, eq1);
+            slots[e2] = makeEquationSlot(e2, eq2);
+          } else {
+            throw new Error(`Unsupported level: ${level}`);
+          }
+
+          const values = {
+            A: slots.A.value,
+            B: slots.B.value,
+            C: slots.C.value
+          };
+
+          // Final defensive guard against all-same values
+          if (values.A === values.B && values.B === values.C) {
+            continue;
+          }
+
+          return { level, values, slots };
+        }
+
+        throw new Error(`Failed to generate valid puzzle for level ${level}`);
+      }
+
+      /* =======================================================================
+         CONSOLE SELF-TEST HARNESS (Independent string parser & rule verifier)
+         ======================================================================= */
+
+      /**
+       * Independently parses and validates a single puzzle against every rule.
+       * Returns null if valid, or a descriptive error string if any rule is violated.
+       */
+      function validatePuzzle(puzzle) {
+        if (!puzzle || !puzzle.slots || !puzzle.values) {
+          return 'Malformed puzzle object';
+        }
+
+        const { level, slots, values } = puzzle;
+
+        // 1. Check true values are integers in [0, 5]
+        for (const letter of SLOTS) {
+          const v = values[letter];
+          if (!Number.isInteger(v) || v < 0 || v > 5) {
+            return `Slot ${letter} true value out of range: ${v}`;
+          }
+          if (!slots[letter] || slots[letter].value !== v) {
+            return `Slot ${letter} value mismatch`;
+          }
+        }
+
+        // 2. Check not all three values identical
+        if (values.A === values.B && values.B === values.C) {
+          return `All three slots have identical value: ${values.A}`;
+        }
+
+        // 3. Parse every display string independently and collect dependency graph
+        const parsed = {};
+        const deps = { A: [], B: [], C: [] };
+        let plainCount = 0;
+        let eqLNCount = 0;
+        let eqLLCount = 0;
+
+        const plainRe = /^([0-5])$/;
+        const eqRe = /^([ABC]|[1-5]) ([+\u2212\u00D7\u00F7]) ([ABC]|[1-5])$/;
+
+        for (const letter of SLOTS) {
+          const disp = slots[letter].display;
+          const mPlain = plainRe.exec(disp);
+          if (mPlain) {
+            plainCount++;
+            parsed[letter] = { kind: 'number', value: Number(mPlain[1]) };
+            continue;
+          }
+
+          const mEq = eqRe.exec(disp);
+          if (!mEq) {
+            return `Invalid display syntax for ${letter}: "${disp}"`;
+          }
+
+          const [, leftTok, op, rightTok] = mEq;
+          const leftIsLetter = SLOTS.includes(leftTok);
+          const rightIsLetter = SLOTS.includes(rightTok);
+
+          // Must contain at least one letter (no number-only equations)
+          if (!leftIsLetter && !rightIsLetter) {
+            return `Equation for ${letter} has no letters: "${disp}"`;
+          }
+
+          // Check numbers inside equations are 1..5 (regex already enforces 1..5, double check)
+          if (!leftIsLetter) {
+            const ln = Number(leftTok);
+            if (!Number.isInteger(ln) || ln < 1 || ln > 5) {
+              return `Equation number out of range in ${letter}: "${disp}"`;
+            }
+          }
+          if (!rightIsLetter) {
+            const rn = Number(rightTok);
+            if (!Number.isInteger(rn) || rn < 1 || rn > 5) {
+              return `Equation number out of range in ${letter}: "${disp}"`;
+            }
+          }
+
+          // No pointless × 1, 1 ×, or ÷ 1
+          if (op === '\u00D7' && (leftTok === '1' || rightTok === '1')) {
+            return `Pointless multiplication by 1 in ${letter}: "${disp}"`;
+          }
+          if (op === '\u00F7' && rightTok === '1') {
+            return `Pointless division by 1 in ${letter}: "${disp}"`;
+          }
+
+          // No self-reference
+          if (leftTok === letter || rightTok === letter) {
+            return `Self-reference in ${letter}: "${disp}"`;
+          }
+
+          // No repeated letter (e.g. C + C, B × B)
+          if (leftIsLetter && rightIsLetter && leftTok === rightTok) {
+            return `Repeated letter in ${letter}: "${disp}"`;
+          }
+
+          if (leftIsLetter && rightIsLetter) {
+            eqLLCount++;
+            deps[letter].push(leftTok, rightTok);
+          } else {
+            eqLNCount++;
+            deps[letter].push(leftIsLetter ? leftTok : rightTok);
+          }
+
+          parsed[letter] = { kind: 'eq', leftTok, leftIsLetter, op, rightTok, rightIsLetter };
+        }
+
+        // 4. Verify level-specific slot structure
+        if (level === 1) {
+          if (plainCount !== 3 || eqLNCount !== 0 || eqLLCount !== 0) {
+            return `Level 1 structure mismatch: plain=${plainCount}, ln=${eqLNCount}, ll=${eqLLCount}`;
+          }
+        } else if (level === 2) {
+          if (plainCount !== 2 || eqLNCount !== 1 || eqLLCount !== 0) {
+            return `Level 2 structure mismatch: plain=${plainCount}, ln=${eqLNCount}, ll=${eqLLCount}`;
+          }
+        } else if (level === 3) {
+          if (plainCount !== 1 || (eqLNCount + eqLLCount) !== 2 || eqLNCount < 1) {
+            return `Level 3 structure mismatch: plain=${plainCount}, ln=${eqLNCount}, ll=${eqLLCount}`;
+          }
+        }
+
+        // 5. Topological sort (Kahn's algorithm) to prove strictly acyclic DAG
+        const inDegree = { A: deps.A.length, B: deps.B.length, C: deps.C.length };
+        const queue = SLOTS.filter((s) => inDegree[s] === 0);
+        const order = [];
+        const evaluated = {};
+
+        while (queue.length > 0) {
+          const curr = queue.shift();
+          order.push(curr);
+
+          const node = parsed[curr];
+          if (node.kind === 'number') {
+            evaluated[curr] = node.value;
+          } else {
+            const lVal = node.leftIsLetter ? evaluated[node.leftTok] : Number(node.leftTok);
+            const rVal = node.rightIsLetter ? evaluated[node.rightTok] : Number(node.rightTok);
+            const res = evalOp(lVal, node.op, rVal);
+            if (res === null) {
+              return `Evaluation invalid for ${curr} ("${slots[curr].display}") with L=${lVal}, R=${rVal}`;
+            }
+            evaluated[curr] = res;
+          }
+
+          for (const other of SLOTS) {
+            if (deps[other].includes(curr)) {
+              inDegree[other] -= deps[other].filter((d) => d === curr).length;
+              if (inDegree[other] === 0) {
+                queue.push(other);
+              }
+            }
+          }
+        }
+
+        if (order.length !== 3) {
+          return `Circular dependency detected: ${JSON.stringify(deps)}`;
+        }
+
+        // 6. Verify evaluated values match declared true values
+        for (const letter of SLOTS) {
+          if (evaluated[letter] !== values[letter]) {
+            return `Evaluated value mismatch for ${letter}: expected ${values[letter]}, got ${evaluated[letter]}`;
+          }
+        }
+
+        return null;
+      }
+
+      /**
+       * Runs countPerLevel puzzle generations and full rule validations for Levels 1, 2, and 3.
+       */
+      window.runPuzzleTests = function runPuzzleTests(countPerLevel = 10000) {
+        const startTime = performance.now();
+        const summary = {};
+        let totalFailures = 0;
+
+        for (const level of [1, 2, 3]) {
+          let failures = 0;
+          let firstError = null;
+          let twoLetterCount = 0;
+          let forwardRefCount = 0;
+          const opCounts = { '+': 0, '\u2212': 0, '\u00D7': 0, '\u00F7': 0 };
+
+          for (let i = 0; i < countPerLevel; i++) {
+            const puzzle = generatePuzzle(level);
+            const err = validatePuzzle(puzzle);
+            if (err) {
+              failures++;
+              totalFailures++;
+              if (!firstError) {
+                firstError = { error: err, puzzle };
+              }
+            }
+
+            // Collect distribution diagnostics
+            for (const letter of SLOTS) {
+              const s = puzzle.slots[letter];
+              if (s.type === 'eq_ll') twoLetterCount++;
+              if (s.type !== 'number') {
+                for (const op of OPS) {
+                  if (s.display.includes(op)) opCounts[op]++;
+                }
+                const idx = SLOTS.indexOf(letter);
+                for (let k = idx + 1; k < SLOTS.length; k++) {
+                  if (s.display.includes(SLOTS[k])) {
+                    forwardRefCount++;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+
+          summary[`Level ${level}`] = {
+            tested: countPerLevel,
+            passed: countPerLevel - failures,
+            failures,
+            firstError,
+            twoLetterEquations: twoLetterCount,
+            forwardReferences: forwardRefCount,
+            opCounts
+          };
+        }
+
+        const elapsedMs = Math.round(performance.now() - startTime);
+        if (totalFailures === 0) {
+          console.log(
+            `%cALL TESTS PASSED: ${countPerLevel * 3} puzzles verified across Levels 1–3 in ${elapsedMs} ms.`,
+            'color: #16a34a; font-weight: bold;'
+          );
+        } else {
+          console.error(`TESTS FAILED: ${totalFailures} violation(s) found in ${elapsedMs} ms.`);
+        }
+        console.table(
+          Object.fromEntries(
+            Object.entries(summary).map(([k, v]) => [
+              k,
+              {
+                Tested: v.tested,
+                Passed: v.passed,
+                Failures: v.failures,
+                '2-Letter Eqs': v.twoLetterEquations,
+                'Forward Refs': v.forwardReferences,
+                '+': v.opCounts['+'],
+                '−': v.opCounts['\u2212'],
+                '×': v.opCounts['\u00D7'],
+                '÷': v.opCounts['\u00F7']
+              }
+            ])
+          )
+        );
+        return summary;
+      };
+
+      /* =======================================================================
+         PERSISTENCE (THEME & LAST SCORES)
+         ======================================================================= */
+      function loadLastScores() {
+        try {
+          const raw = localStorage.getItem(STORAGE_SCORES_KEY);
+          if (!raw) return {};
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+          return {};
+        }
+      }
+
+      function saveLastScore(level, score, total) {
+        try {
+          const scores = loadLastScores();
+          const pct = formatPct(score, total);
+          scores[String(level)] = {
+            score,
+            total,
+            pct,
+            passed: score >= PASS_SCORE
+          };
+          localStorage.setItem(STORAGE_SCORES_KEY, JSON.stringify(scores));
+        } catch {
+          // Ignore storage quota or private mode errors gracefully
+        }
+      }
+
+      function getInitialTheme() {
+        try {
+          const saved = localStorage.getItem(STORAGE_THEME_KEY);
+          if (saved === 'light' || saved === 'dark') return saved;
+        } catch {
+          // Ignore
+        }
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          return 'dark';
+        }
+        return 'light';
+      }
+
+      function applyTheme(theme, persist = false) {
+        document.documentElement.setAttribute('data-theme', theme);
+        const iconEl = document.getElementById('theme-icon');
+        const labelEl = document.getElementById('theme-label');
+        if (theme === 'dark') {
+          iconEl.textContent = '\u2600'; // Sun symbol
+          labelEl.textContent = 'Light';
+        } else {
+          iconEl.textContent = '\u263E'; // Crescent moon symbol
+          labelEl.textContent = 'Dark';
+        }
+        if (persist) {
+          try {
+            localStorage.setItem(STORAGE_THEME_KEY, theme);
+          } catch {
+            // Ignore
+          }
+        }
+      }
+
+      /* =======================================================================
+         APPLICATION STATE
+         ======================================================================= */
+      const state = {
+        screen: 'menu', // 'menu' | 'memorise' | 'answer' | 'level-result' | 'final-result'
+        selectedLevel: 1,
+        playAll: false,
+        currentLevel: 1,
+        roundIndex: 0, // 0..9
+        questionIndex: 0, // 0..2
+        currentPuzzle: null,
+        questionOrder: [], // shuffled ['A','B','C']
+        roundRecords: [], // 10 records per level
+        currentRoundAnswers: {}, // { A: { given, correct }, ... }
+        playAllResults: [], // array of { level, score, total, pct, passed }
+        acceptingInput: false,
+        sessionToken: 0 // incremented on every transition/exit to invalidate stale callbacks
+      };
+
+      /* =======================================================================
+         DOM REFERENCES
+         ======================================================================= */
+      const els = {
+        brandMark: document.getElementById('brand-mark'),
+        playStatus: document.getElementById('play-status'),
+        themeToggle: document.getElementById('theme-toggle'),
+        exitBtn: document.getElementById('exit-btn'),
+
+        screens: {
+          menu: document.getElementById('screen-menu'),
+          memorise: document.getElementById('screen-memorise'),
+          answer: document.getElementById('screen-answer'),
+          'level-result': document.getElementById('screen-level-result'),
+          'final-result': document.getElementById('screen-final-result')
+        },
+
+        levelCards: Array.from(document.querySelectorAll('.level-card')),
+        btnStartLevel: document.getElementById('btn-start-level'),
+        btnPlayAll: document.getElementById('btn-play-all'),
+
+        memorisePhaseLabel: document.getElementById('memorise-phase-label'),
+        memoriseContent: document.getElementById('memorise-content'),
+        memoriseProgressTrack: document.getElementById('memorise-progress-track'),
+        memoriseProgressFill: document.getElementById('memorise-progress-fill'),
+
+        answerLetter: document.getElementById('answer-letter'),
+        answerFeedback: document.getElementById('answer-feedback'),
+        answerProgressFill: document.getElementById('answer-progress-fill'),
+        keyBtns: Array.from(document.querySelectorAll('.key-btn')),
+
+        levelResultTitle: document.getElementById('level-result-title'),
+        levelResultScore: document.getElementById('level-result-score'),
+        levelResultPct: document.getElementById('level-result-pct'),
+        levelResultBadge: document.getElementById('level-result-badge'),
+        levelResultTbody: document.getElementById('level-result-tbody'),
+        btnLevelResultMenu: document.getElementById('btn-level-result-menu'),
+        btnLevelResultContinue: document.getElementById('btn-level-result-continue'),
+
+        finalPassedCount: document.getElementById('final-passed-count'),
+        finalResultScore: document.getElementById('final-result-score'),
+        finalResultPct: document.getElementById('final-result-pct'),
+        finalResultBadge: document.getElementById('final-result-badge'),
+        finalResultTbody: document.getElementById('final-result-tbody'),
+        finalResultTfoot: document.getElementById('final-result-tfoot'),
+        btnFinalMenu: document.getElementById('btn-final-menu'),
+        btnFinalAgain: document.getElementById('btn-final-again')
+      };
+
+      /* =======================================================================
+         SCREEN SWITCHING & TOP BAR
+         ======================================================================= */
+      function showScreen(name) {
+        state.screen = name;
+        for (const [key, el] of Object.entries(els.screens)) {
+          el.classList.toggle('hidden', key !== name);
+        }
+
+        const inPlay = name === 'memorise' || name === 'answer';
+        els.brandMark.classList.toggle('hidden', inPlay);
+        els.playStatus.classList.toggle('hidden', !inPlay);
+        els.exitBtn.classList.toggle('hidden', !inPlay);
+      }
+
+      function updatePlayStatus(showQuestion) {
+        const lvl = state.currentLevel;
+        const rnd = state.roundIndex + 1;
+        if (showQuestion) {
+          const q = state.questionIndex + 1;
+          els.playStatus.textContent = `Level ${lvl} \u00B7 Round ${rnd} of ${ROUNDS_PER_LEVEL} \u00B7 Question ${q} of ${QUESTIONS_PER_ROUND}`;
+        } else {
+          els.playStatus.textContent = `Level ${lvl} \u00B7 Round ${rnd} of ${ROUNDS_PER_LEVEL}`;
+        }
+      }
+
+      /* =======================================================================
+         MENU RENDERING
+         ======================================================================= */
+      function selectLevel(level) {
+        state.selectedLevel = level;
+        for (const card of els.levelCards) {
+          const isSelected = Number(card.dataset.level) === level;
+          card.classList.toggle('selected', isSelected);
+          card.setAttribute('aria-checked', String(isSelected));
+        }
+        els.btnStartLevel.textContent = `Start Level ${level}`;
+      }
+
+      function renderMenuScores() {
+        const scores = loadLastScores();
+        for (const lvl of [1, 2, 3]) {
+          const pill = document.getElementById(`last-score-${lvl}`);
+          const entry = scores[String(lvl)];
+          pill.classList.remove('pass', 'fail');
+          if (entry && typeof entry.pct === 'number') {
+            pill.textContent = `${entry.pct}%`;
+            pill.classList.add(entry.passed ? 'pass' : 'fail');
+          } else {
+            pill.textContent = 'Not played';
+          }
+        }
+      }
+
+      function returnToMenu() {
+        state.sessionToken++;
+        state.acceptingInput = false;
+        Timers.clearAll();
+        clearKeypadHighlights();
+        renderMenuScores();
+        showScreen('menu');
+      }
+
+      /* =======================================================================
+         SMOOTH COUNTDOWN BAR ANIMATOR
+         ======================================================================= */
+      function startCountdownBar(fillEl, durationMs, token, onComplete, useUrgencyColors = false) {
+        const startTs = performance.now();
+        fillEl.classList.remove('warn', 'danger');
+        fillEl.style.transform = 'scaleX(1)';
+
+        function tick(now) {
+          if (state.sessionToken !== token) return;
+          const elapsed = now - startTs;
+          const remaining = Math.max(0, durationMs - elapsed);
+          const ratio = remaining / durationMs;
+
+          fillEl.style.transform = `scaleX(${ratio})`;
+
+          if (useUrgencyColors) {
+            if (remaining <= 1000) {
+              fillEl.classList.remove('warn');
+              fillEl.classList.add('danger');
+            } else if (remaining <= 2000) {
+              fillEl.classList.add('warn');
+            }
+          }
+
+          if (remaining > 0) {
+            Timers.requestAnimationFrame(tick);
+          } else if (onComplete) {
+            onComplete();
+          }
+        }
+
+        Timers.requestAnimationFrame(tick);
+      }
+
+      /* =======================================================================
+         GAMEPLAY FLOW
+         ======================================================================= */
+      function startSingleLevel(level) {
+        state.playAll = false;
+        state.playAllResults = [];
+        beginLevel(level);
+      }
+
+      function startPlayAll() {
+        state.playAll = true;
+        state.playAllResults = [];
+        beginLevel(1);
+      }
+
+      function beginLevel(level) {
+        state.sessionToken++;
+        Timers.clearAll();
+        state.currentLevel = level;
+        state.roundIndex = 0;
+        state.roundRecords = [];
+        startRound();
+      }
+
+      function startRound() {
+        const token = ++state.sessionToken;
+        Timers.clearAll();
+
+        state.currentPuzzle = generatePuzzle(state.currentLevel);
+        state.currentRoundAnswers = {};
+        state.questionIndex = 0;
+        state.acceptingInput = false;
+
+        showScreen('memorise');
+        updatePlayStatus(false);
+
+        // Step 1: "Get ready…" for ~1 second
+        els.memorisePhaseLabel.textContent = `Round ${state.roundIndex + 1}`;
+        els.memoriseContent.className = 'memorise-ready';
+        els.memoriseContent.textContent = 'Get ready\u2026';
+        els.memoriseProgressTrack.style.visibility = 'hidden';
+
+        Timers.setTimeout(() => {
+          if (state.sessionToken !== token) return;
+          showMemoriseSlot(0, token);
+        }, READY_DURATION_MS);
+      }
+
+      function showMemoriseSlot(slotIdx, token) {
+        if (state.sessionToken !== token) return;
+
+        if (slotIdx >= SLOTS.length) {
+          startAnswerPhase();
+          return;
+        }
+
+        const letter = SLOTS[slotIdx];
+        const slot = state.currentPuzzle.slots[letter];
+
+        els.memorisePhaseLabel.textContent = 'Memorise';
+        els.memoriseContent.className = 'memorise-text tabular';
+        els.memoriseContent.textContent = `${letter} = ${slot.display}`;
+        els.memoriseProgressTrack.style.visibility = 'visible';
+
+        startCountdownBar(
+          els.memoriseProgressFill,
+          MEMORISE_DURATION_MS,
+          token,
+          () => {
+            if (state.sessionToken !== token) return;
+            showMemoriseSlot(slotIdx + 1, token);
+          },
+          false
+        );
+      }
+
+      function startAnswerPhase() {
+        state.questionOrder = shuffle(SLOTS);
+        state.questionIndex = 0;
+        showScreen('answer');
+        askCurrentQuestion();
+      }
+
+      function clearKeypadHighlights() {
+        for (const btn of els.keyBtns) {
+          btn.classList.remove('key-correct', 'key-wrong');
+        }
+      }
+
+      function askCurrentQuestion() {
+        const token = ++state.sessionToken;
+        Timers.clearAll();
+        clearKeypadHighlights();
+
+        if (state.questionIndex >= QUESTIONS_PER_ROUND) {
+          finishRound();
+          return;
+        }
+
+        const letter = state.questionOrder[state.questionIndex];
+        updatePlayStatus(true);
+
+        els.answerLetter.textContent = letter;
+        els.answerFeedback.textContent = '';
+        state.acceptingInput = true;
+
+        startCountdownBar(
+          els.answerProgressFill,
+          ANSWER_DURATION_MS,
+          token,
+          () => {
+            if (state.sessionToken !== token || !state.acceptingInput) return;
+            handleQuestionTimeout(letter);
+          },
+          true
+        );
+      }
+
+      function handleAnswerDigit(digit) {
+        if (state.screen !== 'answer' || !state.acceptingInput) return;
+
+        state.acceptingInput = false;
+        const token = ++state.sessionToken;
+        Timers.clearAll();
+
+        const letter = state.questionOrder[state.questionIndex];
+        const expected = state.currentPuzzle.values[letter];
+        const isCorrect = digit === expected;
+
+        state.currentRoundAnswers[letter] = {
+          given: digit,
+          correct: isCorrect,
+          timedOut: false
+        };
+
+        // Flash pressed keypad button green (correct) or red (wrong)
+        const keyBtn = els.keyBtns.find((b) => Number(b.dataset.digit) === digit);
+        if (keyBtn) {
+          keyBtn.classList.add(isCorrect ? 'key-correct' : 'key-wrong');
+        }
+
+        Timers.setTimeout(() => {
+          if (state.sessionToken !== token) return;
+          state.questionIndex++;
+          askCurrentQuestion();
+        }, FEEDBACK_FLASH_MS);
+      }
+
+      function handleQuestionTimeout(letter) {
+        state.acceptingInput = false;
+        const token = ++state.sessionToken;
+        Timers.clearAll();
+
+        state.currentRoundAnswers[letter] = {
+          given: null,
+          correct: false,
+          timedOut: true
+        };
+
+        els.answerFeedback.textContent = "Time's up";
+
+        Timers.setTimeout(() => {
+          if (state.sessionToken !== token) return;
+          state.questionIndex++;
+          askCurrentQuestion();
+        }, TIMEOUT_SHOW_MS);
+      }
+
+      function finishRound() {
+        let roundScore = 0;
+        for (const letter of SLOTS) {
+          if (state.currentRoundAnswers[letter] && state.currentRoundAnswers[letter].correct) {
+            roundScore++;
+          }
+        }
+
+        state.roundRecords.push({
+          roundNumber: state.roundIndex + 1,
+          puzzle: state.currentPuzzle,
+          answers: state.currentRoundAnswers,
+          score: roundScore
+        });
+
+        state.roundIndex++;
+        if (state.roundIndex < ROUNDS_PER_LEVEL) {
+          startRound();
+        } else {
+          showLevelResult();
+        }
+      }
+
+      /* =======================================================================
+         RESULT SCREENS
+         ======================================================================= */
+      function showLevelResult() {
+        state.sessionToken++;
+        Timers.clearAll();
+        state.acceptingInput = false;
+
+        const level = state.currentLevel;
+        const totalScore = state.roundRecords.reduce((sum, r) => sum + r.score, 0);
+        const pct = formatPct(totalScore, TOTAL_PER_LEVEL);
+        const passed = totalScore >= PASS_SCORE;
+
+        saveLastScore(level, totalScore, TOTAL_PER_LEVEL);
+
+        if (state.playAll) {
+          state.playAllResults.push({
+            level,
+            score: totalScore,
+            total: TOTAL_PER_LEVEL,
+            pct,
+            passed
+          });
+        }
+
+        els.levelResultTitle.textContent = `Level ${level} Results`;
+        els.levelResultScore.textContent = `${totalScore} / ${TOTAL_PER_LEVEL}`;
+        els.levelResultPct.textContent = `${pct}%`;
+        els.levelResultBadge.textContent = passed ? 'PASS' : 'FAIL';
+        els.levelResultBadge.className = `badge ${passed ? 'badge-pass' : 'badge-fail'}`;
+
+        // Build per-round table rows
+        els.levelResultTbody.innerHTML = '';
+        for (const rec of state.roundRecords) {
+          const tr = document.createElement('tr');
+
+          const tdNum = document.createElement('td');
+          tdNum.className = 'col-num tabular';
+          tdNum.textContent = String(rec.roundNumber);
+          tr.appendChild(tdNum);
+
+          for (const letter of SLOTS) {
+            const td = document.createElement('td');
+            const slot = rec.puzzle.slots[letter];
+            const ans = rec.answers[letter];
+            const isWrong = !ans || !ans.correct;
+
+            td.className = `slot-cell tabular${isWrong ? ' wrong' : ''}`;
+
+            const exprSpan = document.createElement('span');
+            exprSpan.className = 'slot-expr';
+            exprSpan.textContent = slot.display;
+            td.appendChild(exprSpan);
+
+            // Show true value next to equations (for plain numbers, display is already the true value)
+            if (slot.type !== 'number') {
+              const valSpan = document.createElement('span');
+              valSpan.className = 'slot-val';
+              valSpan.textContent = `= ${slot.value}`;
+              td.appendChild(valSpan);
+            }
+
+            if (isWrong) {
+              const note = document.createElement('span');
+              note.className = 'slot-wrong-note';
+              note.textContent = (!ans || ans.timedOut || ans.given === null)
+                ? 'no answer'
+                : `you ${ans.given}`;
+              td.appendChild(note);
+            }
+
+            tr.appendChild(td);
+          }
+
+          const tdScore = document.createElement('td');
+          tdScore.className = 'col-score tabular';
+          tdScore.textContent = `${rec.score}/${QUESTIONS_PER_ROUND}`;
+          tr.appendChild(tdScore);
+
+          els.levelResultTbody.appendChild(tr);
+        }
+
+        // Configure Continue button label
+        if (state.playAll) {
+          if (level < 3) {
+            els.btnLevelResultContinue.textContent = `Continue to Level ${level + 1}`;
+          } else {
+            els.btnLevelResultContinue.textContent = 'View Final Results';
+          }
+        } else {
+          els.btnLevelResultContinue.textContent = `Play Level ${level} Again`;
+        }
+
+        showScreen('level-result');
+
+        if (!state.playAll) {
+          window.ATCScore.offer({
+            gameId: 'relationships',
+            score: (totalScore / TOTAL_PER_LEVEL) * 100,
+            rawScore: `${totalScore}/${TOTAL_PER_LEVEL}`,
+            notes: `Level ${level}`
+          });
+        }
+      }
+
+      function handleLevelResultContinue() {
+        if (state.playAll) {
+          if (state.currentLevel < 3) {
+            beginLevel(state.currentLevel + 1);
+          } else {
+            showFinalResult();
+          }
+        } else {
+          startSingleLevel(state.currentLevel);
+        }
+      }
+
+      function showFinalResult() {
+        state.sessionToken++;
+        Timers.clearAll();
+
+        const results = state.playAllResults;
+        const totalScore = results.reduce((sum, r) => sum + r.score, 0);
+        const grandTotal = TOTAL_PER_LEVEL * 3; // 90
+        const overallPct = formatPct(totalScore, grandTotal);
+        const passedLevelsCount = results.filter((r) => r.passed).length;
+        const overallPass = results.length === 3 && results.every((r) => r.passed);
+
+        els.finalPassedCount.textContent = `Passed ${passedLevelsCount} of 3 levels`;
+        els.finalResultScore.textContent = `${totalScore} / ${grandTotal}`;
+        els.finalResultPct.textContent = `${overallPct}%`;
+        els.finalResultBadge.textContent = overallPass ? 'PASS' : 'FAIL';
+        els.finalResultBadge.className = `badge ${overallPass ? 'badge-pass' : 'badge-fail'}`;
+
+        els.finalResultTbody.innerHTML = '';
+        for (const r of results) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><strong>Level ${r.level}</strong></td>
+            <td class="tabular">${r.score} / ${r.total}</td>
+            <td class="tabular">${r.pct}%</td>
+            <td class="col-score"><span class="badge badge-sm ${r.passed ? 'badge-pass' : 'badge-fail'}">${r.passed ? 'PASS' : 'FAIL'}</span></td>
+          `;
+          els.finalResultTbody.appendChild(tr);
+        }
+
+        els.finalResultTfoot.innerHTML = `
+          <tr>
+            <td>Total</td>
+            <td class="tabular">${totalScore} / ${grandTotal}</td>
+            <td class="tabular">${overallPct}%</td>
+            <td class="col-score"><span class="badge badge-sm ${overallPass ? 'badge-pass' : 'badge-fail'}">${overallPass ? 'PASS' : 'FAIL'}</span></td>
+          </tr>
+        `;
+
+        showScreen('final-result');
+
+        if (results.length > 0) {
+          window.ATCScore.offer({
+            gameId: 'relationships',
+            score: (totalScore / grandTotal) * 100,
+            rawScore: `${totalScore}/${grandTotal}`,
+            notes: `All levels · passed ${passedLevelsCount} of 3`
+          });
+        }
+      }
+
+      /* =======================================================================
+         EVENT LISTENERS (POINTER & KEYBOARD)
+         ======================================================================= */
+      els.themeToggle.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme') || 'light';
+        applyTheme(current === 'dark' ? 'light' : 'dark', true);
+      });
+
+      els.exitBtn.addEventListener('click', () => {
+        returnToMenu();
+      });
+
+      for (const card of els.levelCards) {
+        card.addEventListener('click', () => {
+          selectLevel(Number(card.dataset.level));
+        });
+      }
+
+      els.btnStartLevel.addEventListener('click', () => {
+        startSingleLevel(state.selectedLevel);
+      });
+
+      els.btnPlayAll.addEventListener('click', () => {
+        startPlayAll();
+      });
+
+      for (const keyBtn of els.keyBtns) {
+        keyBtn.addEventListener('click', () => {
+          handleAnswerDigit(Number(keyBtn.dataset.digit));
+        });
+      }
+
+      els.btnLevelResultMenu.addEventListener('click', () => {
+        returnToMenu();
+      });
+
+      els.btnLevelResultContinue.addEventListener('click', () => {
+        handleLevelResultContinue();
+      });
+
+      els.btnFinalMenu.addEventListener('click', () => {
+        returnToMenu();
+      });
+
+      els.btnFinalAgain.addEventListener('click', () => {
+        startPlayAll();
+      });
+
+      // Global keyboard shortcuts
+      document.addEventListener('keydown', (e) => {
+        // Ignore modified shortcuts (Ctrl/Cmd/Alt)
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        const key = e.key;
+
+        if (state.screen === 'menu') {
+          if (key === '1' || key === '2' || key === '3') {
+            e.preventDefault();
+            selectLevel(Number(key));
+          } else if (key === 'Enter') {
+            // Avoid double-triggering if a button already has focus and browser fires click
+            if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+              return;
+            }
+            e.preventDefault();
+            startSingleLevel(state.selectedLevel);
+          } else if (key === 'p' || key === 'P') {
+            e.preventDefault();
+            startPlayAll();
+          }
+          return;
+        }
+
+        if (state.screen === 'memorise' || state.screen === 'answer') {
+          if (key === 'Escape') {
+            e.preventDefault();
+            returnToMenu();
+            return;
+          }
+          if (state.screen === 'answer' && key >= '0' && key <= '9') {
+            e.preventDefault();
+            handleAnswerDigit(Number(key));
+          }
+          return;
+        }
+
+        if (state.screen === 'level-result') {
+          if (key === 'Escape') {
+            e.preventDefault();
+            returnToMenu();
+          } else if (key === 'Enter') {
+            if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+              return;
+            }
+            e.preventDefault();
+            handleLevelResultContinue();
+          }
+          return;
+        }
+
+        if (state.screen === 'final-result') {
+          if (key === 'Escape') {
+            e.preventDefault();
+            returnToMenu();
+          } else if (key === 'Enter') {
+            if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+              return;
+            }
+            e.preventDefault();
+            startPlayAll();
+          }
+        }
+      });
+
+      // Respond to OS theme changes if user hasn't explicitly overridden
+      if (window.matchMedia) {
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSystemThemeChange = (ev) => {
+          try {
+            if (!localStorage.getItem(STORAGE_THEME_KEY)) {
+              applyTheme(ev.matches ? 'dark' : 'light', false);
+            }
+          } catch {
+            applyTheme(ev.matches ? 'dark' : 'light', false);
+          }
+        };
+        if (mq.addEventListener) {
+          mq.addEventListener('change', onSystemThemeChange);
+        }
+      }
+
+      /* =======================================================================
+         INITIALISATION
+         ======================================================================= */
+      applyTheme(getInitialTheme(), false);
+      selectLevel(1);
+      renderMenuScores();
+      showScreen('menu');
+
+      console.info(
+        'Remembering Relationships ready. Run runPuzzleTests(10000) in the console to verify 10,000 puzzles per level against all rules.'
+      );
+    })();
+  </script>
+<!-- ==================== ATC SCORE SYNC (paste just before </body>) ==================== -->
+<!-- At game over, call (saves automatically): window.ATCScore.offer({ gameId: 'spatial', score: 87.5, rawScore: '28/32', duration: '05:10', notes: 'Full test' }) -->
+<!-- gameId must be one of: behavioural | relationships | radar | accuracy | coded | spatial | diffdash -->
+<style>
+  #atc-score-panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0d1526; color: #e2e8f0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
+  #atc-score-panel * { box-sizing: border-box; }
+  #atc-score-panel [hidden] { display: none !important; }
+  #atc-score-panel .atc-title { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399; }
+  #atc-score-panel .atc-summary { margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #fff; }
+  #atc-score-panel .atc-summary span { font-size: 13px; font-weight: 500; color: #94a3b8; margin-left: 6px; }
+  #atc-score-panel label { display: block; margin-bottom: 4px; font-size: 12px; color: #cbd5e1; }
+  #atc-score-panel input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #67e8f9; font: 600 14px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+  #atc-score-panel input:focus { outline: none; border-color: #06b6d4; }
+  #atc-score-panel .atc-actions { display: flex; gap: 8px; margin-top: 12px; }
+  #atc-score-panel button { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: transparent; color: #cbd5e1; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+  #atc-score-panel button.atc-primary { border-color: #10b981; background: #10b981; color: #022c22; }
+  #atc-score-panel button:disabled { opacity: 0.6; cursor: default; }
+  #atc-score-panel .atc-status { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
+  #atc-score-panel .atc-status.atc-error { color: #fca5a5; }
+  #atc-score-panel .atc-status.atc-ok { color: #6ee7b7; }
+</style>
+<script>
+  (function () {
+    const SCORES_API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+    const CALLSIGN_KEY = 'atc_callsign';
+
+    function readCallsign() {
+      try { return JSON.parse(window.localStorage.getItem(CALLSIGN_KEY) || '""'); } catch (e) { return ''; }
+    }
+
+    function writeCallsign(value) {
+      try { window.localStorage.setItem(CALLSIGN_KEY, JSON.stringify(value)); } catch (e) {}
+    }
+
+    function sanitizeCallsign(value) {
+      return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    // Saves the result as soon as the game ends. The player never types or changes the score;
+    // they are only asked for a callsign the first time, if this browser doesn't know one yet.
+    function offer(result) {
+      if (!/^https?:\/\//.test(SCORES_API_URL)) {
+        console.warn('ATCScore: SCORES_API_URL is not set, so this score was not saved.');
+        return;
+      }
+      const score = Math.round(Math.max(0, Math.min(100, Number(result.score) || 0)) * 10) / 10;
+
+      const old = document.getElementById('atc-score-panel');
+      if (old) old.remove();
+
+      const panel = el('div');
+      panel.id = 'atc-score-panel';
+      panel.setAttribute('role', 'status');
+      panel.setAttribute('aria-label', 'Leaderboard save');
+
+      const summary = el('p', 'atc-summary', score + '%');
+      if (result.rawScore) summary.appendChild(el('span', '', String(result.rawScore)));
+      const status = el('p', 'atc-status');
+      status.setAttribute('aria-live', 'polite');
+      const actions = el('div', 'atc-actions');
+      const saveBtn = el('button', 'atc-primary', 'Save');
+      saveBtn.type = 'button';
+      actions.append(saveBtn);
+
+      let input = null;
+      const known = sanitizeCallsign(readCallsign());
+      panel.append(el('p', 'atc-title', 'Leaderboard'), summary);
+      if (known.length < 2) {
+        const label = el('label', '', 'Your Callsign (asked once)');
+        label.htmlFor = 'atc-score-callsign';
+        input = el('input');
+        input.id = 'atc-score-callsign';
+        input.maxLength = 16;
+        input.autocomplete = 'off';
+        input.placeholder = 'e.g. QFA-12';
+        panel.append(label, input, actions);
+      } else {
+        actions.hidden = true;
+        panel.append(actions);
+      }
+      panel.append(status);
+      document.body.appendChild(panel);
+
+      function setStatus(text, tone) {
+        status.textContent = text;
+        status.className = 'atc-status' + (tone ? ' atc-' + tone : '');
+      }
+
+      let saving = false;
+      async function save() {
+        if (saving) return;
+        const callsign = input ? sanitizeCallsign(input.value) : known;
+        if (callsign.length < 2) {
+          setStatus('Callsign must be 2-16 letters, numbers or hyphens.', 'error');
+          if (input) input.focus();
+          return;
+        }
+        writeCallsign(callsign);
+        saving = true;
+        saveBtn.disabled = true;
+        if (input) input.disabled = true;
+        setStatus('Saving for ' + callsign + '...');
+        try {
+          // No Content-Type header: keeps this a "simple" request so Apps Script needs no CORS preflight.
+          const res = await fetch(SCORES_API_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              callsign: callsign,
+              gameId: result.gameId,
+              score: score,
+              rawScore: result.rawScore || '',
+              duration: result.duration || '',
+              notes: result.notes || '',
+              playerKey: window.atcPlayerKey(),
+              source: 'auto'
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Save failed');
+          actions.hidden = true;
+          setStatus('Saved for ' + callsign + '.', 'ok');
+          setTimeout(() => panel.remove(), 3000);
+        } catch (err) {
+          console.error('ATCScore save failed:', err);
+          setStatus('Could not save: ' + err.message, 'error');
+          saveBtn.textContent = 'Try again';
+          saveBtn.disabled = false;
+          actions.hidden = false;
+          if (input) input.disabled = false;
+        } finally {
+          saving = false;
+        }
+      }
+
+      if (input) {
+        // Keep typing in the callsign box from triggering the game's keyboard shortcuts.
+        ['keydown', 'keyup', 'keypress'].forEach(type => {
+          input.addEventListener(type, (e) => {
+            e.stopPropagation();
+            if (type === 'keydown' && e.key === 'Enter') save();
+          });
+        });
+        input.addEventListener('input', () => { input.value = sanitizeCallsign(input.value); });
+        setTimeout(() => input.focus(), 50);
+      }
+      saveBtn.addEventListener('click', save);
+      if (!input) save();
+    }
+
+    window.ATCScore = { offer: offer };
+  })();
+</script>
+<!-- ==================== END ATC SCORE SYNC ==================== -->
+</body>
+</html>

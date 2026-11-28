@@ -1,0 +1,2251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // ATC player key: a random id kept in this browser and sent with every save,
+  // so the sheet owner can see which saves came from the same browser.
+  window.atcPlayerKey = function () {
+    var KEY = 'atc_player_key';
+    try {
+      var k = window.localStorage.getItem(KEY);
+      if (!k || !/^[a-f0-9]{32}$/.test(k)) {
+        var a = new Uint8Array(16);
+        window.crypto.getRandomValues(a);
+        k = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        window.localStorage.setItem(KEY, k);
+      }
+      return k;
+    } catch (e) { return ''; }
+  };
+</script>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATC Behavioural Traits Trainer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================
+       DESIGN TOKENS & THEME
+       Deep navy aviation theme with radar-teal and caution-amber accents
+       ========================================================= */
+    :root {
+      --bg-deep: #07111f;
+      --bg-surface: #0d1b2e;
+      --bg-surface-hover: #13253e;
+      --bg-elevated: #11223a;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(54, 214, 196, 0.42);
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent-teal: #36d6c4;
+      --accent-teal-dim: rgba(54, 214, 196, 0.14);
+      --accent-amber: #f59e0b;
+      --accent-amber-dim: rgba(245, 158, 11, 0.14);
+      --accent-red: #ef4444;
+      --accent-red-dim: rgba(239, 68, 68, 0.16);
+      --accent-grey: #94a3b8;
+      --accent-grey-dim: rgba(148, 163, 184, 0.16);
+
+      --tier1-color: #ef4444;
+      --tier2-color: #f59e0b;
+      --tier3-color: #94a3b8;
+
+      --bar-most: #36d6c4;
+      --bar-second: #f59e0b;
+      --bar-least: #334155;
+
+      --radius-sm: 10px;
+      --radius-md: 14px;
+      --radius-lg: 18px;
+      --shadow-card: 0 12px 32px rgba(2, 6, 15, 0.45);
+      --transition-fast: 160ms ease;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Soft radial aviation glow in the background */
+    body {
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(54, 214, 196, 0.09) 0%, transparent 45%),
+        radial-gradient(circle at 85% 85%, rgba(245, 158, 11, 0.06) 0%, transparent 42%),
+        radial-gradient(circle at 50% 0%, rgba(19, 41, 75, 0.55) 0%, var(--bg-deep) 65%);
+      background-attachment: fixed;
+    }
+
+    h1, h2, h3, h4 {
+      font-family: 'Space Grotesk', sans-serif;
+      margin: 0;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Accessible keyboard focus ring */
+    :focus-visible {
+      outline: 2px solid var(--accent-teal);
+      outline-offset: 2px;
+    }
+
+    /* Layout Container */
+    .app-shell {
+      width: 100%;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (min-width: 640px) {
+      .app-shell {
+        padding: 32px 24px 64px;
+      }
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+    }
+
+    @media (min-width: 640px) {
+      .card {
+        padding: 26px;
+      }
+    }
+
+    .stack-sm { display: flex; flex-direction: column; gap: 10px; }
+    .stack-md { display: flex; flex-direction: column; gap: 16px; }
+    .stack-lg { display: flex; flex-direction: column; gap: 22px; }
+
+    /* Badge & Dots */
+    .tier-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .tier-dot.t1 { background: var(--tier1-color); box-shadow: 0 0 8px rgba(239, 68, 68, 0.55); }
+    .tier-dot.t2 { background: var(--tier2-color); box-shadow: 0 0 8px rgba(245, 158, 11, 0.5); }
+    .tier-dot.t3 { background: var(--tier3-color); }
+
+    .eyebrow {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.74rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent-teal);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .radar-pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-teal);
+      box-shadow: 0 0 0 0 rgba(54, 214, 196, 0.65);
+      animation: radarPulse 2.4s infinite;
+    }
+
+    @keyframes radarPulse {
+      0% { box-shadow: 0 0 0 0 rgba(54, 214, 196, 0.65); }
+      70% { box-shadow: 0 0 0 8px rgba(54, 214, 196, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(54, 214, 196, 0); }
+    }
+
+    /* Buttons */
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: inherit;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 20px;
+      min-height: 48px;
+      border-radius: var(--radius-md);
+      font-weight: 600;
+      font-size: 0.96rem;
+      transition: transform var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .btn:active {
+      transform: scale(0.985);
+    }
+
+    .btn-primary {
+      background: var(--accent-teal);
+      color: #04131d;
+      box-shadow: 0 6px 20px rgba(54, 214, 196, 0.22);
+    }
+    .btn-primary:hover {
+      background: #4de3d2;
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+    }
+    .btn-secondary:hover {
+      background: var(--bg-surface-hover);
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+
+    .btn-amber {
+      background: var(--accent-amber-dim);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.38);
+    }
+    .btn-amber:hover {
+      background: rgba(245, 158, 11, 0.22);
+    }
+
+    .btn-danger {
+      background: var(--accent-red-dim);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.38);
+    }
+    .btn-danger:hover {
+      background: rgba(239, 68, 68, 0.26);
+    }
+
+    .btn-sm {
+      min-height: 38px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      border-radius: var(--radius-sm);
+    }
+
+    /* =========================================================
+       START SCREEN
+       ========================================================= */
+    .hero-title {
+      font-size: clamp(1.75rem, 4.5vw, 2.35rem);
+      font-weight: 700;
+      margin-top: 8px;
+    }
+
+    .hero-subtitle {
+      color: var(--text-secondary);
+      font-size: 0.98rem;
+      margin: 10px 0 0;
+    }
+
+    .tier-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .tier-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 14px;
+      background: rgba(7, 17, 31, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+    }
+
+    .tier-row .tier-dot {
+      margin-top: 6px;
+    }
+
+    .tier-row-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 600;
+      font-size: 0.96rem;
+      color: var(--text-primary);
+    }
+
+    .tier-row-desc {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 600px) {
+      .mode-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .mode-card {
+      text-align: left;
+      width: 100%;
+      padding: 20px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast);
+    }
+
+    .mode-card:hover {
+      background: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .mode-card-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--accent-teal);
+      font-weight: 600;
+    }
+
+    .mode-card.exam .mode-card-tag {
+      color: var(--accent-amber);
+    }
+
+    .mode-card-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .mode-card-desc {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    .mode-card-cta {
+      margin-top: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--accent-teal);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mode-card.exam .mode-card-cta {
+      color: var(--accent-amber);
+    }
+
+    .disclaimer-note {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      background: rgba(13, 27, 46, 0.7);
+      border-left: 3px solid var(--accent-teal);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+    }
+
+    /* =========================================================
+       SESSION TOP BAR & PROGRESS
+       ========================================================= */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .top-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .mode-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.74rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-teal-dim);
+      color: var(--accent-teal);
+      border: 1px solid rgba(54, 214, 196, 0.28);
+    }
+
+    .mode-pill.exam {
+      background: var(--accent-amber-dim);
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.32);
+    }
+
+    .triad-counter {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    .top-bar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .timer-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.95rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      letter-spacing: 0.04em;
+    }
+
+    .timer-badge.urgent {
+      background: var(--accent-red-dim);
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #fca5a5;
+      animation: timerBlink 1s infinite;
+    }
+
+    @keyframes timerBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.72; }
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #22b8a7, var(--accent-teal));
+      border-radius: 999px;
+      transition: width 260ms ease;
+    }
+
+    /* =========================================================
+       TRIAD PROMPT & STATEMENT BUTTONS
+       ========================================================= */
+    .step-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-teal);
+      margin-bottom: 6px;
+    }
+
+    .step-badge.second {
+      color: var(--accent-amber);
+    }
+
+    .prompt-heading {
+      font-size: clamp(1.25rem, 3.8vw, 1.6rem);
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .picked-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--accent-teal-dim);
+      border: 1px solid rgba(54, 214, 196, 0.34);
+      font-size: 0.82rem;
+      color: #ccfbf1;
+      max-width: 100%;
+    }
+
+    .picked-chip-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--accent-teal);
+      flex-shrink: 0;
+    }
+
+    .picked-chip-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .statements-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    /* Large mobile-friendly tap targets (>= 64px tall, full width) */
+    .statement-btn {
+      width: 100%;
+      min-height: 70px;
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      text-align: left;
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      transition: transform var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .statement-btn:hover {
+      background: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+      box-shadow: 0 4px 16px rgba(54, 214, 196, 0.12);
+    }
+
+    .statement-btn:active {
+      transform: scale(0.988);
+    }
+
+    .statement-arrow {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-muted);
+      font-size: 1rem;
+      flex-shrink: 0;
+      transition: color var(--transition-fast), transform var(--transition-fast);
+    }
+
+    .statement-btn:hover .statement-arrow {
+      color: var(--accent-teal);
+      transform: translateX(2px);
+    }
+
+    .step-helper {
+      margin-top: 14px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    /* =========================================================
+       PRACTICE FEEDBACK VIEW
+       ========================================================= */
+    .score-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: rgba(7, 17, 31, 0.6);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .score-banner.perfect {
+      border-color: rgba(54, 214, 196, 0.45);
+      background: rgba(54, 214, 196, 0.08);
+    }
+
+    .score-banner.partial {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .score-banner.missed {
+      border-color: rgba(239, 68, 68, 0.4);
+      background: rgba(239, 68, 68, 0.08);
+    }
+
+    .score-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.1rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(7, 17, 31, 0.7);
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .compare-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .order-box {
+      background: rgba(7, 17, 31, 0.52);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+    }
+
+    .order-box-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    .order-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+    }
+
+    .order-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .order-rank {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .order-rank.match {
+      background: var(--accent-teal-dim);
+      color: var(--accent-teal);
+    }
+
+    .order-stmt {
+      font-size: 0.88rem;
+      color: var(--text-primary);
+    }
+
+    .order-trait {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .explanation-box {
+      background: rgba(54, 214, 196, 0.06);
+      border: 1px solid rgba(54, 214, 196, 0.22);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      font-size: 0.91rem;
+      color: var(--text-primary);
+    }
+
+    .explanation-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-teal);
+      margin-bottom: 6px;
+    }
+
+    /* =========================================================
+       INLINE EXIT CONFIRM PANEL
+       ========================================================= */
+    .confirm-panel {
+      border-color: rgba(245, 158, 11, 0.36);
+    }
+
+    .confirm-warning {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-amber-dim);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      font-size: 0.85rem;
+    }
+
+    .confirm-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    @media (min-width: 560px) {
+      .confirm-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .confirm-actions .btn {
+        flex: 1 1 auto;
+      }
+    }
+
+    /* =========================================================
+       RESULTS SCREEN
+       ========================================================= */
+    .results-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .score-big {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(2.4rem, 7vw, 3.2rem);
+      font-weight: 700;
+      color: var(--accent-teal);
+      line-height: 1;
+    }
+
+    .score-meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      margin-top: 6px;
+    }
+
+    .summary-callout {
+      background: rgba(7, 17, 31, 0.62);
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--accent-teal);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      font-size: 0.94rem;
+      color: var(--text-primary);
+    }
+
+    /* Stacked Trait Profile Bars */
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      margin-top: 8px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+    }
+
+    .profile-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .profile-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .profile-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.86rem;
+    }
+
+    .profile-trait-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .profile-counts {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .stacked-bar {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.12);
+      overflow: hidden;
+      display: flex;
+    }
+
+    .bar-seg-m { background: var(--bar-most); height: 100%; }
+    .bar-seg-s { background: var(--bar-second); height: 100%; }
+    .bar-seg-l { background: var(--bar-least); height: 100%; }
+
+    /* Missed Triads List */
+    .missed-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .missed-card {
+      background: rgba(7, 17, 31, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .missed-order-line {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+
+    .missed-order-line.you {
+      color: #fca5a5;
+    }
+
+    .missed-order-line.ideal {
+      color: var(--accent-teal);
+    }
+
+    .missed-exp {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .results-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    @media (min-width: 520px) {
+      .results-actions {
+        flex-direction: row;
+      }
+      .results-actions .btn {
+        flex: 1;
+      }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Respect reduced motion preferences */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell" id="app" aria-live="polite"></main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =========================================================
+         1. TRAIT DEFINITIONS & GLOBAL IDEAL RANKING
+         Rank 1 (highest) to Rank 14 (lowest).
+         Tier 1: Following Procedures > Vigilance > Emotional Control > Decisiveness
+         Tier 2: Team Orientation > Organised > Adaptability > Learning Focus
+         Tier 3: Creativity > Leading > Competitiveness > Social > Spontaneity > Risk Taking
+         ========================================================= */
+      const TRAITS = [
+        // TIER 1 — Safety Critical
+        {
+          id: 'procedures',
+          name: 'Following Procedures & Safety',
+          shortName: 'Procedures & Safety',
+          tier: 1,
+          rank: 1,
+          firstReason: 'Following procedures and safety rules comes first because strict adherence to standard phraseology, separation standards, and checklists is the backbone of safe ATC and simulator operations.',
+          lastReason: 'Even among strong traits, deprioritising procedures is rarely ideal in aviation environments where standard operating rules protect every sector.',
+          statements: [
+            'I follow procedures accurately, even during peak workload.',
+            'I double-check key steps against the checklist before signing off.',
+            'I stick to established safety standards rather than taking shortcuts.',
+            'I make sure my work complies with every rule before moving on.',
+            'I rely on proven protocols when handling an unfamiliar situation.',
+            'I prefer to do a task by the book rather than improvise a faster way.',
+            'I keep safety requirements at the front of my mind in every decision.',
+            'I verify standard limits carefully before issuing an instruction.'
+          ]
+        },
+        {
+          id: 'vigilance',
+          name: 'Vigilance & Focus',
+          shortName: 'Vigilance & Focus',
+          tier: 1,
+          rank: 2,
+          firstReason: 'Vigilance and focus rank at the top because spotting subtle conflicts, readback errors, and changing traffic pictures early prevents incidents in live and simulated airspace.',
+          lastReason: 'Ranking vigilance last is risky in controller and simulator roles that require sustained concentration across long monitoring periods.',
+          statements: [
+            'I notice small details and anomalies that others often miss.',
+            'I stay sharply focused during long periods of routine monitoring.',
+            'I catch minor discrepancies quickly before they turn into bigger issues.',
+            'I keep track of multiple moving pieces without losing my place.',
+            'I maintain steady concentration even when the pace slows down.',
+            'I spot subtle changes in patterns as soon as they appear.',
+            'I listen closely so I pick up any slight error in what someone says.',
+            'I keep my full attention on the task until it is completely finished.'
+          ]
+        },
+        {
+          id: 'emotional',
+          name: 'Emotional Control / Stress Tolerance',
+          shortName: 'Emotional Control',
+          tier: 1,
+          rank: 3,
+          firstReason: 'Emotional control ranks highest here because staying calm, clear-voiced, and methodical under pressure keeps traffic moving safely when traffic spikes or equipment fails.',
+          lastReason: 'Putting stress tolerance last is less suited to ATC and simulator support, where sudden complexity demands steady composure.',
+          statements: [
+            'I stay calm and level-headed when unexpected problems arise.',
+            'I keep my tone steady and clear even under tight time pressure.',
+            'I recover my composure quickly after a demanding or tense moment.',
+            'I think clearly when several urgent demands arrive at once.',
+            'I avoid letting frustration affect the quality of my decisions.',
+            'I remain patient and measured when others around me feel stressed.',
+            'I handle sudden spikes in workload without feeling rattled.',
+            'I stay grounded and objective when a situation becomes challenging.'
+          ]
+        },
+        {
+          id: 'decisiveness',
+          name: 'Decisiveness',
+          shortName: 'Decisiveness',
+          tier: 1,
+          rank: 4,
+          firstReason: 'Decisiveness ranks ahead here because timely, clear calls keep aircraft separated and prevent hesitation from compounding a busy traffic picture.',
+          lastReason: 'While safety and accuracy come before raw speed, placing decisiveness last can slow down time-critical operational calls.',
+          statements: [
+            'I make clear decisions promptly when the available facts are sufficient.',
+            'I commit to a sensible course of action without second-guessing myself.',
+            'I act without unnecessary delay when a situation needs a quick call.',
+            'I feel comfortable choosing the best option under tight timeframes.',
+            'I narrow down choices quickly so work keeps moving smoothly.',
+            'I give firm, unambiguous answers when others need direction.',
+            'I weigh the key factors rapidly and move forward with confidence.',
+            'I avoid getting stuck overthinking when a timely choice is needed.'
+          ]
+        },
+
+        // TIER 2 — Important
+        {
+          id: 'team',
+          name: 'Team Orientation & Communication',
+          shortName: 'Team Orientation',
+          tier: 2,
+          rank: 5,
+          firstReason: 'Team orientation and clear communication rank highest here because seamless handovers, coordination between sectors, and supporting colleagues are vital in ATC and simulator teams.',
+          lastReason: 'De-emphasising teamwork is less aligned with operational rooms where every controller and simulator operator depends on crisp coordination.',
+          statements: [
+            'I communicate clearly and concisely so my teammates always know the plan.',
+            'I enjoy working closely with others toward a shared operational goal.',
+            'I proactively share helpful updates before colleagues have to ask.',
+            'I support teammates willingly when their workload suddenly increases.',
+            'I listen carefully to others so handovers are accurate and smooth.',
+            'I value team success ahead of getting individual recognition.',
+            'I check in with colleagues to make sure our actions stay coordinated.',
+            'I build easy, respectful working relationships across the whole shift.'
+          ]
+        },
+        {
+          id: 'organised',
+          name: 'Organised / Conscientiousness',
+          shortName: 'Organised',
+          tier: 2,
+          rank: 6,
+          firstReason: 'Being organised and conscientious ranks ahead here because clean flight-strip management, thorough scenario prep, and reliable follow-through reduce errors on shift.',
+          lastReason: 'Placing organisation lowest can create avoidable clutter and missed prep steps in structured simulator and operational environments.',
+          statements: [
+            'I keep my workspace and information neatly structured at all times.',
+            'I plan my tasks ahead so nothing important slips through the cracks.',
+            'I take pride in finishing every piece of work thoroughly and on time.',
+            'I break complex tasks into clear, orderly steps before starting.',
+            'I keep accurate records so others can easily pick up where I left off.',
+            'I prepare thoroughly ahead of a session so everything runs smoothly.',
+            'I follow through reliably on every commitment I make to my team.',
+            'I prefer a systematic approach to managing busy workloads.'
+          ]
+        },
+        {
+          id: 'adaptability',
+          name: 'Adaptability',
+          shortName: 'Adaptability',
+          tier: 2,
+          rank: 7,
+          firstReason: 'Adaptability ranks highest here because weather shifts, runway changes, and evolving simulator exercises require adjusting plans smoothly without losing structure.',
+          lastReason: 'Ranking adaptability last is less helpful when live traffic or training scenarios shift rapidly and require calm adjustment.',
+          statements: [
+            'I adjust smoothly when priorities or plans change at short notice.',
+            'I shift between different tasks without losing my rhythm or accuracy.',
+            'I stay constructive and flexible when a schedule has to be reworked.',
+            'I handle unexpected changes in conditions without getting thrown off.',
+            'I update my plan promptly as new information comes in.',
+            'I remain effective even when the environment changes mid-task.',
+            'I adapt my approach readily to suit different operational situations.',
+            'I take sudden changes in stride and refocus on the new objective.'
+          ]
+        },
+        {
+          id: 'learning',
+          name: 'Learning Focus',
+          shortName: 'Learning Focus',
+          tier: 2,
+          rank: 8,
+          firstReason: 'A strong learning focus ranks highest here because ab initio training and simulator support demand absorbing dense procedures, welcoming debrief feedback, and steadily sharpening skills.',
+          lastReason: 'While slightly behind core operational execution traits, putting learning focus last is less ideal in training-intensive aviation pathways.',
+          statements: [
+            'I welcome constructive feedback and apply it straight away.',
+            'I enjoy mastering complex new systems and technical procedures.',
+            'I reflect on my performance after a task to see how I can improve.',
+            'I put steady effort into building skills that are still unfamiliar.',
+            'I ask thoughtful questions when I want to understand a rule deeply.',
+            'I view challenging debriefs as a valuable chance to get sharper.',
+            'I keep studying until I truly understand how a process works.',
+            'I actively look for ways to refine my accuracy and technique.'
+          ]
+        },
+
+        // TIER 3 — Less Central
+        {
+          id: 'creativity',
+          name: 'Creativity / Improvising',
+          shortName: 'Creativity',
+          tier: 3,
+          rank: 9,
+          firstReason: 'Among these options, structured problem-solving creativity ranks slightly higher because finding a workable sequencing solution within rules can help when standard flow is disrupted.',
+          lastReason: 'Improvising ranks lower in ATC and simulator work because standard procedures must always come before inventing untested solutions.',
+          statements: [
+            'I enjoy coming up with fresh and original ways to solve problems.',
+            'I like experimenting with unconventional ideas when tackling a task.',
+            'I often think outside the standard playbook to find clever options.',
+            'I feel energised when a task lets me design my own approach.',
+            'I enjoy brainstorming imaginative solutions to open-ended challenges.',
+            'I prefer work that leaves plenty of room for personal flair.',
+            'I like finding inventive workarounds when a routine feels rigid.',
+            'I naturally look for novel angles that others have not tried yet.'
+          ]
+        },
+        {
+          id: 'leading',
+          name: 'Take Charge / Leading Others',
+          shortName: 'Leading Others',
+          tier: 3,
+          rank: 10,
+          firstReason: 'Taking charge ranks ahead of purely social or risk-seeking traits here because owning your sector responsibilities with clarity has some operational value.',
+          lastReason: 'Taking charge of others ranks lower for ab initio and simulator support roles, which prioritise following instruction and collaborating as part of a team.',
+          statements: [
+            'I enjoy stepping up to direct a group and allocate the work.',
+            'I naturally take the lead when a team needs someone in charge.',
+            'I feel motivated when I am the one guiding others toward a target.',
+            'I like having authority to set the direction for a project.',
+            'I enjoy persuading others to adopt my way of handling a task.',
+            'I am comfortable taking command of a room during group discussions.',
+            'I prefer roles where I can influence and steer other people’s efforts.',
+            'I feel at my best when I am leading a team from the front.'
+          ]
+        },
+        {
+          id: 'competitiveness',
+          name: 'Competitiveness',
+          shortName: 'Competitiveness',
+          tier: 3,
+          rank: 11,
+          firstReason: 'Personal drive ranks slightly above pure novelty or risk here because holding high personal standards can support consistent effort.',
+          lastReason: 'Competitiveness ranks low in ATC and simulator environments because safety relies on cooperative teamwork rather than outperforming colleagues.',
+          statements: [
+            'I feel driven to outperform benchmarks and come out on top.',
+            'I enjoy friendly rivalry that pushes me to beat my peers’ results.',
+            'I measure my success by seeing how I rank against others.',
+            'I get a real boost from winning when a task feels like a contest.',
+            'I push harder when I know my performance is being compared directly.',
+            'I like setting ambitious targets so I can finish ahead of the pack.',
+            'I thrive in environments where top performers stand out clearly.',
+            'I am motivated by proving I can achieve a higher score than others.'
+          ]
+        },
+        {
+          id: 'social',
+          name: 'Social / Enjoys Attention',
+          shortName: 'Social / Attention',
+          tier: 3,
+          rank: 12,
+          firstReason: 'Being approachable ranks ahead of spontaneity or risk here because friendly rapport helps maintain a pleasant shift atmosphere.',
+          lastReason: 'Seeking social attention ranks low because operational rooms and simulator booths require quiet, focused concentration rather than being the centre of attention.',
+          statements: [
+            'I enjoy meeting new people and striking up lively conversations.',
+            'I feel energised when I am the centre of attention in a group.',
+            'I like working in bustling spaces with plenty of social chat.',
+            'I enjoy entertaining colleagues and keeping the mood upbeat.',
+            'I prefer jobs that involve constant mingling with different people.',
+            'I feel most comfortable when I can talk through ideas out loud with a crowd.',
+            'I enjoy presenting in front of a large audience whenever I get the chance.',
+            'I love building a wide social circle wherever I work.'
+          ]
+        },
+        {
+          id: 'spontaneity',
+          name: 'Spontaneity / Variety Seeking',
+          shortName: 'Spontaneity / Variety',
+          tier: 3,
+          rank: 13,
+          firstReason: 'Preferring variety ranks ahead of risk-taking here, as enjoying fresh tasks is safer than seeking unnecessary uncertainty.',
+          lastReason: 'Spontaneity and variety-seeking rank near the bottom because ATC and simulator roles rely on predictable routines, disciplined repetition, and steady focus.',
+          statements: [
+            'I enjoy work where every day feels completely different and unplanned.',
+            'I like acting on the spur of the moment rather than sticking to a script.',
+            'I get bored quickly if a role involves repeating the same routine.',
+            'I prefer keeping my schedule open so I can follow whatever sparks interest.',
+            'I feel energised when I can switch gears unpredictably throughout the day.',
+            'I enjoy diving into new tasks without spending much time planning first.',
+            'I thrive on constant novelty and fresh scenery in my work.',
+            'I like letting the day unfold naturally instead of following a strict routine.'
+          ]
+        },
+        {
+          id: 'risk',
+          name: 'Risk Taking',
+          shortName: 'Risk Taking',
+          tier: 3,
+          rank: 14,
+          firstReason: 'Even among less central traits, risk-taking never ranks above safer alternatives in aviation roles.',
+          lastReason: 'Risk taking always ranks lowest in ATC and simulator roles because aviation safety depends on conservative margins and zero unnecessary gambles.',
+          statements: [
+            'I feel comfortable taking bold chances when the payoff looks worthwhile.',
+            'I enjoy the excitement of testing limits and seeing what is possible.',
+            'I am willing to gamble on an uncertain option if it might save time.',
+            'I like pushing boundaries rather than always playing it safe.',
+            'I feel energised by high-stakes situations with uncertain outcomes.',
+            'I would rather try a daring move than settle for a cautious choice.',
+            'I enjoy making gut-feel bets even when not all the facts are confirmed.',
+            'I am drawn to adventurous choices that carry an element of uncertainty.'
+          ]
+        }
+      ];
+
+      const TRAIT_MAP = Object.fromEntries(TRAITS.map(t => [t.id, t]));
+      const TIER1_IDS = TRAITS.filter(t => t.tier === 1).map(t => t.id);
+      const TIER2_IDS = TRAITS.filter(t => t.tier === 2).map(t => t.id);
+      const TIER3_IDS = TRAITS.filter(t => t.tier === 3).map(t => t.id);
+
+      /* =========================================================
+         2. BUILD THE 64 TRIADS WITH EXACT DISTRIBUTION
+         Distribution:
+           8  all-Tier-1
+           8  all-Tier-2
+           24 one-from-each-tier
+           6  two Tier 1 + one Tier 2
+           6  two Tier 2 + one Tier 1
+           8  two Tier 3 + one Tier 1/2
+           4  all-Tier-3
+         Total = 64 triads.
+         Statements cycle through each trait's 8 statements evenly.
+         ========================================================= */
+      function buildAllTriads() {
+        const combinations = [];
+
+        // 8 all-Tier-1 (4 unique triples x 2)
+        const t1Triples = [
+          [0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3],
+          [0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]
+        ];
+        t1Triples.forEach(([a, b, c]) => {
+          combinations.push([TIER1_IDS[a], TIER1_IDS[b], TIER1_IDS[c]]);
+        });
+
+        // 8 all-Tier-2 (4 unique triples x 2)
+        const t2Triples = [
+          [0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3],
+          [0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]
+        ];
+        t2Triples.forEach(([a, b, c]) => {
+          combinations.push([TIER2_IDS[a], TIER2_IDS[b], TIER2_IDS[c]]);
+        });
+
+        // 24 one-from-each-tier (balanced: each T1 x6, each T2 x6, each T3 x4)
+        for (let i = 0; i < 24; i++) {
+          const t1 = TIER1_IDS[i % 4];
+          const t2 = TIER2_IDS[(i + Math.floor(i / 4)) % 4];
+          const t3 = TIER3_IDS[i % 6];
+          combinations.push([t1, t2, t3]);
+        }
+
+        // 6 two Tier 1 + one Tier 2 (all 6 T1 pairs)
+        const t1Pairs = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+        t1Pairs.forEach(([a, b], idx) => {
+          combinations.push([TIER1_IDS[a], TIER1_IDS[b], TIER2_IDS[idx % 4]]);
+        });
+
+        // 6 two Tier 2 + one Tier 1 (all 6 T2 pairs)
+        const t2Pairs = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+        t2Pairs.forEach(([a, b], idx) => {
+          combinations.push([TIER2_IDS[a], TIER2_IDS[b], TIER1_IDS[(idx + 2) % 4]]);
+        });
+
+        // 8 two Tier 3 + one Tier 1/2 (4 with T1, 4 with T2)
+        const t3PairsForMix = [
+          [0, 1], [2, 3], [4, 5], [0, 3],
+          [1, 4], [2, 5], [0, 5], [1, 2]
+        ];
+        t3PairsForMix.forEach(([a, b], idx) => {
+          const anchor = idx < 4 ? TIER1_IDS[idx] : TIER2_IDS[idx - 4];
+          combinations.push([anchor, TIER3_IDS[a], TIER3_IDS[b]]);
+        });
+
+        // 4 all-Tier-3 (balanced across all 6 Tier 3 traits)
+        const t3Triples = [
+          [0, 1, 2],
+          [3, 4, 5],
+          [0, 2, 4],
+          [1, 3, 5]
+        ];
+        t3Triples.forEach(([a, b, c]) => {
+          combinations.push([TIER3_IDS[a], TIER3_IDS[b], TIER3_IDS[c]]);
+        });
+
+        // Cycle through each trait's 8 statements so wording varies across triads
+        const stmtCursor = {};
+        TRAITS.forEach(t => { stmtCursor[t.id] = 0; });
+
+        return combinations.map((traitIds, index) => {
+          const items = traitIds.map(tid => {
+            const trait = TRAIT_MAP[tid];
+            const stmtIndex = stmtCursor[tid] % trait.statements.length;
+            stmtCursor[tid] += 1;
+            return {
+              traitId: tid,
+              text: trait.statements[stmtIndex]
+            };
+          });
+
+          // Compute ideal ranking deterministically from fixed global rank
+          const idealOrder = [...items]
+            .sort((a, b) => TRAIT_MAP[a.traitId].rank - TRAIT_MAP[b.traitId].rank)
+            .map(item => item.traitId);
+
+          const topTrait = TRAIT_MAP[idealOrder[0]];
+          const bottomTrait = TRAIT_MAP[idealOrder[2]];
+          const explanation = `${topTrait.firstReason} ${bottomTrait.lastReason}`;
+
+          return {
+            id: index + 1,
+            items,
+            idealOrder,
+            explanation
+          };
+        });
+      }
+
+      const ALL_TRIADS = buildAllTriads();
+
+      /* =========================================================
+         3. UTILITIES
+         ========================================================= */
+      function shuffleArray(arr) {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatTime(totalSeconds) {
+        const clamped = Math.max(0, totalSeconds);
+        const mins = Math.floor(clamped / 60);
+        const secs = clamped % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function scoreTriad(userOrder, idealOrder) {
+        let pts = 0;
+        if (userOrder[0] === idealOrder[0]) pts += 2;
+        if (userOrder[1] === idealOrder[1]) pts += 1;
+        return pts;
+      }
+
+      /* =========================================================
+         4. IN-MEMORY APPLICATION STATE (NO localStorage)
+         ========================================================= */
+      const EXAM_DURATION_SECONDS = 20 * 60; // 20:00
+
+      const state = {
+        screen: 'start',       // 'start' | 'session' | 'results'
+        mode: 'practice',      // 'practice' | 'exam'
+        isRetryMissed: false,
+        triads: [],            // array of { triad, displayItems }
+        currentIndex: 0,
+        step: 1,               // 1 = pick MOST, 2 = pick SECOND
+        firstPick: null,       // { traitId, text }
+        showingFeedback: false,
+        lastResult: null,      // latest answered record for practice feedback
+        showingExitConfirm: false,
+        answers: [],           // array of { triad, userOrder, points }
+        endedEarly: false,
+        timeExpired: false,
+        timeLeft: EXAM_DURATION_SECONDS,
+        timerId: null
+      };
+
+      const appEl = document.getElementById('app');
+
+      /* =========================================================
+         5. TIMER MANAGEMENT (EXAM MODE)
+         Timer keeps running while Exit confirm panel is open.
+         ========================================================= */
+      function stopTimer() {
+        if (state.timerId !== null) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+      }
+
+      function startExamTimer() {
+        stopTimer();
+        state.timeLeft = EXAM_DURATION_SECONDS;
+        state.timerId = setInterval(() => {
+          state.timeLeft -= 1;
+
+          // Update timer display in-place to avoid disrupting focus/taps
+          const timerEl = document.getElementById('exam-timer');
+          if (timerEl) {
+            timerEl.textContent = formatTime(state.timeLeft);
+            if (state.timeLeft < 60) {
+              timerEl.classList.add('urgent');
+            }
+          }
+
+          if (state.timeLeft <= 0) {
+            stopTimer();
+            state.timeLeft = 0;
+            state.timeExpired = true;
+            state.showingExitConfirm = false;
+            state.screen = 'results';
+            render();
+          }
+        }, 1000);
+      }
+
+      /* =========================================================
+         6. SESSION FLOW ACTIONS
+         ========================================================= */
+      function startSession(mode, customTriads = null) {
+        stopTimer();
+        state.mode = mode;
+        state.isRetryMissed = Array.isArray(customTriads);
+
+        let pool;
+        if (customTriads) {
+          pool = shuffleArray(customTriads);
+        } else if (mode === 'exam') {
+          pool = shuffleArray(ALL_TRIADS).slice(0, 40);
+        } else {
+          pool = shuffleArray(ALL_TRIADS);
+        }
+
+        // Randomise the presentation order of the 3 statements inside each triad
+        state.triads = pool.map(triad => ({
+          triad,
+          displayItems: shuffleArray(triad.items)
+        }));
+
+        state.currentIndex = 0;
+        state.step = 1;
+        state.firstPick = null;
+        state.showingFeedback = false;
+        state.lastResult = null;
+        state.showingExitConfirm = false;
+        state.answers = [];
+        state.endedEarly = false;
+        state.timeExpired = false;
+        state.scoreOffered = false;
+        state.screen = 'session';
+
+        if (mode === 'exam') {
+          startExamTimer();
+        }
+
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function handleStatementPick(traitId) {
+        const entry = state.triads[state.currentIndex];
+        if (!entry) return;
+
+        const chosenItem = entry.displayItems.find(item => item.traitId === traitId);
+        if (!chosenItem) return;
+
+        if (state.step === 1) {
+          state.firstPick = chosenItem;
+          state.step = 2;
+          render();
+          return;
+        }
+
+        // Step 2: second most like you; remaining one is automatically least
+        const remaining = entry.displayItems.find(
+          item => item.traitId !== state.firstPick.traitId && item.traitId !== chosenItem.traitId
+        );
+        const userOrder = [state.firstPick.traitId, chosenItem.traitId, remaining.traitId];
+        const points = scoreTriad(userOrder, entry.triad.idealOrder);
+
+        const record = {
+          triad: entry.triad,
+          userOrder,
+          points
+        };
+        state.answers.push(record);
+        state.lastResult = record;
+
+        if (state.mode === 'practice') {
+          state.showingFeedback = true;
+          render();
+        } else {
+          // Exam mode: advance immediately with no feedback
+          advanceToNextTriad();
+        }
+      }
+
+      function advanceToNextTriad() {
+        state.showingFeedback = false;
+        state.firstPick = null;
+        state.step = 1;
+        state.currentIndex += 1;
+
+        if (state.currentIndex >= state.triads.length) {
+          stopTimer();
+          state.screen = 'results';
+        }
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function openExitConfirm() {
+        state.showingExitConfirm = true;
+        render();
+      }
+
+      function keepGoing() {
+        state.showingExitConfirm = false;
+        render();
+      }
+
+      function finishEarlyWithResults() {
+        stopTimer();
+        state.showingExitConfirm = false;
+        state.endedEarly = true;
+        state.screen = 'results';
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function quitToStart() {
+        stopTimer();
+        state.showingExitConfirm = false;
+        state.screen = 'start';
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      /* =========================================================
+         7. ANALYTICS FOR RESULTS SCREEN
+         ========================================================= */
+      function computeResultsAnalytics() {
+        const answeredCount = state.answers.length;
+        const totalPoints = state.answers.reduce((sum, a) => sum + a.points, 0);
+        const maxPoints = answeredCount * 3;
+        const percent = maxPoints > 0 ? Math.round((totalPoints / maxPoints) * 100) : 0;
+
+        // Track M / S / L counts per trait
+        const stats = {};
+        TRAITS.forEach(t => {
+          stats[t.id] = { trait: t, m: 0, s: 0, l: 0, total: 0, avg: 0 };
+        });
+
+        state.answers.forEach(ans => {
+          const [mostId, secondId, leastId] = ans.userOrder;
+          stats[mostId].m += 1;
+          stats[secondId].s += 1;
+          stats[leastId].l += 1;
+        });
+
+        Object.values(stats).forEach(st => {
+          st.total = st.m + st.s + st.l;
+          st.avg = st.total > 0 ? (st.m * 2 + st.s * 1) / st.total : 0;
+        });
+
+        const seenStats = TRAITS
+          .map(t => stats[t.id])
+          .filter(st => st.total > 0);
+
+        // Profile summary generation
+        const coreStats = seenStats.filter(st => st.trait.tier === 1 || st.trait.tier === 2);
+        const tier3Stats = seenStats.filter(st => st.trait.tier === 3);
+
+        const summaryParts = [];
+
+        if (coreStats.length >= 2) {
+          const sortedCore = [...coreStats].sort((a, b) => {
+            if (b.avg !== a.avg) return b.avg - a.avg;
+            return a.trait.rank - b.trait.rank;
+          });
+          summaryParts.push(
+            `Strong on ${sortedCore[0].trait.shortName} and ${sortedCore[1].trait.shortName}.`
+          );
+
+          const weakestCore = [...coreStats].sort((a, b) => {
+            if (a.avg !== b.avg) return a.avg - b.avg;
+            return a.trait.rank - b.trait.rank;
+          })[0];
+
+          if (weakestCore.avg < 1.0) {
+            summaryParts.push(
+              `${weakestCore.trait.shortName} is coming out lower than this role typically wants, worth a closer look.`
+            );
+          } else {
+            summaryParts.push('Core safety and team traits are coming through consistently.');
+          }
+        } else if (coreStats.length === 1) {
+          summaryParts.push(`Strong on ${coreStats[0].trait.shortName}.`);
+          if (coreStats[0].avg < 1.0) {
+            summaryParts.push(
+              `${coreStats[0].trait.shortName} is coming out lower than this role typically wants, worth a closer look.`
+            );
+          } else {
+            summaryParts.push('Core safety and team traits are coming through consistently.');
+          }
+        } else {
+          summaryParts.push('Answer more triads to build a complete profile across core safety and team traits.');
+        }
+
+        const highTier3 = tier3Stats
+          .filter(st => st.avg > 1.1)
+          .sort((a, b) => b.avg - a.avg);
+
+        if (highTier3.length > 0) {
+          summaryParts.push(
+            `You're also leaning toward ${highTier3[0].trait.shortName} more than this role typically rewards.`
+          );
+        }
+
+        const missed = state.answers.filter(a => a.points < 3);
+
+        return {
+          answeredCount,
+          totalPoints,
+          maxPoints,
+          percent,
+          seenStats,
+          summaryText: summaryParts.join(' '),
+          missed
+        };
+      }
+
+      /* =========================================================
+         8. RENDERERS
+         ========================================================= */
+      function renderStartScreen() {
+        const tier1Names = TRAITS.filter(t => t.tier === 1).map(t => t.name).join(' · ');
+        const tier2Names = TRAITS.filter(t => t.tier === 2).map(t => t.name).join(' · ');
+        const tier3Names = TRAITS.filter(t => t.tier === 3).map(t => t.name).join(' · ');
+
+        appEl.innerHTML = `
+          <div class="stack-lg">
+            <header class="card">
+              <div class="eyebrow">
+                <span class="radar-pulse" aria-hidden="true"></span>
+                Forced-Choice Behavioural Prep
+              </div>
+              <h1 class="hero-title">ATC Behavioural Traits Trainer</h1>
+              <p class="hero-subtitle">
+                Each screen presents <strong>three positive statements</strong> from different traits.
+                Tap the statement that is <strong>MOST like you</strong>, then tap the one that is
+                <strong>SECOND most like you</strong>. The remaining statement is automatically ranked least like you.
+              </p>
+            </header>
+
+            <section class="card" aria-labelledby="tiers-heading">
+              <div class="eyebrow">Trait Priority Model</div>
+              <h2 id="tiers-heading" style="margin-top:6px; font-size:1.2rem;">How traits are weighted</h2>
+              <div class="tier-list">
+                <div class="tier-row">
+                  <span class="tier-dot t1" aria-hidden="true"></span>
+                  <div>
+                    <div class="tier-row-title">Tier 1 — Safety Critical (Rank Highest)</div>
+                    <div class="tier-row-desc">${escapeHtml(tier1Names)}</div>
+                  </div>
+                </div>
+                <div class="tier-row">
+                  <span class="tier-dot t2" aria-hidden="true"></span>
+                  <div>
+                    <div class="tier-row-title">Tier 2 — Important Operational &amp; Team Traits</div>
+                    <div class="tier-row-desc">${escapeHtml(tier2Names)}</div>
+                  </div>
+                </div>
+                <div class="tier-row">
+                  <span class="tier-dot t3" aria-hidden="true"></span>
+                  <div>
+                    <div class="tier-row-title">Tier 3 — Less Central for This Role (Rank Lowest)</div>
+                    <div class="tier-row-desc">${escapeHtml(tier3Names)}</div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section aria-label="Choose a training mode" class="mode-grid">
+              <button type="button" class="mode-card" id="btn-start-practice">
+                <span class="mode-card-tag">64 triads · no timer</span>
+                <span class="mode-card-title">Practice Mode</span>
+                <span class="mode-card-desc">
+                  All 64 triads shuffled. Review your ranking, score, ideal order, and operational reasoning after every triad.
+                </span>
+                <span class="mode-card-cta">Start Practice &rarr;</span>
+              </button>
+
+              <button type="button" class="mode-card exam" id="btn-start-exam">
+                <span class="mode-card-tag">40 triads · 20:00 countdown</span>
+                <span class="mode-card-title">Exam Mode</span>
+                <span class="mode-card-desc">
+                  Timed simulation with 40 random triads and no mid-test feedback. Full profile and breakdown at the end.
+                </span>
+                <span class="mode-card-cta">Start Exam &rarr;</span>
+              </button>
+            </section>
+
+            <aside class="disclaimer-note">
+              Practice tool only. In the real questionnaire there are no right answers. It builds a consistent profile of you, so answer quickly and honestly. Use this tool to understand what ATC and simulator roles value most: calm, vigilance, procedure and teamwork.
+            </aside>
+          </div>
+        `;
+
+        document.getElementById('btn-start-practice').addEventListener('click', () => startSession('practice'));
+        document.getElementById('btn-start-exam').addEventListener('click', () => startSession('exam'));
+      }
+
+      function renderSessionTopBar() {
+        const total = state.triads.length;
+        const displayNum = Math.min(state.currentIndex + 1, total);
+        const completedCount = state.answers.length;
+        const progressPct = total > 0 ? Math.round((completedCount / total) * 100) : 0;
+
+        const modeLabel = state.mode === 'exam'
+          ? 'Exam'
+          : (state.isRetryMissed ? 'Retry Missed' : 'Practice');
+
+        const timerHtml = state.mode === 'exam'
+          ? `<div id="exam-timer" class="timer-badge ${state.timeLeft < 60 ? 'urgent' : ''}" aria-label="Time remaining">${formatTime(state.timeLeft)}</div>`
+          : '';
+
+        return `
+          <div class="top-bar">
+            <div class="top-bar-left">
+              <span class="mode-pill ${state.mode === 'exam' ? 'exam' : ''}">${escapeHtml(modeLabel)}</span>
+              <span class="triad-counter">Triad ${displayNum} of ${total}</span>
+            </div>
+            <div class="top-bar-right">
+              ${timerHtml}
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-exit-session">Exit</button>
+            </div>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuenow="${progressPct}" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-fill" style="width: ${progressPct}%"></div>
+          </div>
+        `;
+      }
+
+      function renderExitConfirmPanel() {
+        const modeWord = state.mode === 'exam' ? 'exam' : 'practice';
+        const answered = state.answers.length;
+        const total = state.triads.length;
+
+        const timerWarning = state.mode === 'exam'
+          ? `<div class="confirm-warning">
+               <span aria-hidden="true">&#9201;</span>
+               <span>The exam countdown timer is still running while this panel is open.</span>
+             </div>`
+          : '';
+
+        const seeResultsBtn = answered > 0
+          ? `<button type="button" class="btn btn-amber" id="btn-confirm-results">See results so far</button>`
+          : '';
+
+        return `
+          <section class="card confirm-panel stack-md" aria-labelledby="exit-heading">
+            <div>
+              <div class="eyebrow" style="color: var(--accent-amber);">Confirm Exit</div>
+              <h2 id="exit-heading" style="margin-top:6px; font-size:1.35rem;">Exit this ${modeWord}?</h2>
+              <p style="margin:8px 0 0; color: var(--text-secondary); font-size:0.95rem;">
+                You have answered <strong class="mono" style="color: var(--text-primary);">${answered}</strong> of
+                <strong class="mono" style="color: var(--text-primary);">${total}</strong> triads so far.
+              </p>
+            </div>
+
+            ${timerWarning}
+
+            <div class="confirm-actions">
+              <button type="button" class="btn btn-primary" id="btn-confirm-keep">Keep going</button>
+              ${seeResultsBtn}
+              <button type="button" class="btn btn-danger" id="btn-confirm-quit">Quit to start</button>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderTriadCard() {
+        const entry = state.triads[state.currentIndex];
+        const isStep2 = state.step === 2;
+
+        const visibleItems = isStep2
+          ? entry.displayItems.filter(item => item.traitId !== state.firstPick.traitId)
+          : entry.displayItems;
+
+        const pickedChipHtml = isStep2 && state.firstPick
+          ? `<div class="picked-chip" title="${escapeHtml(state.firstPick.text)}">
+               <span class="picked-chip-label">1st · Most</span>
+               <span class="picked-chip-text">${escapeHtml(state.firstPick.text)}</span>
+             </div>`
+          : '';
+
+        const buttonsHtml = visibleItems.map(item => `
+          <button type="button" class="statement-btn" data-trait="${escapeHtml(item.traitId)}">
+            <span>${escapeHtml(item.text)}</span>
+            <span class="statement-arrow" aria-hidden="true">&rarr;</span>
+          </button>
+        `).join('');
+
+        return `
+          <section class="card" aria-labelledby="triad-prompt">
+            <div class="step-badge ${isStep2 ? 'second' : ''}">
+              ${isStep2 ? 'Step 2 of 2' : 'Step 1 of 2'}
+            </div>
+            <h2 id="triad-prompt" class="prompt-heading">
+              ${isStep2 ? 'Which is SECOND most like you?' : 'Which is MOST like you?'}
+            </h2>
+            ${pickedChipHtml}
+            <div class="statements-list">
+              ${buttonsHtml}
+            </div>
+            <p class="step-helper">
+              ${isStep2
+                ? 'The remaining statement will automatically be ranked least like you.'
+                : 'Choose the statement that best reflects how you operate at work.'}
+            </p>
+          </section>
+        `;
+      }
+
+      function renderPracticeFeedbackCard() {
+        const rec = state.lastResult;
+        const { triad, userOrder, points } = rec;
+        const bannerClass = points === 3 ? 'perfect' : (points >= 1 ? 'partial' : 'missed');
+        const bannerLabel = points === 3
+          ? 'Exact match with ideal order'
+          : (points === 2 ? 'Top choice matched' : (points === 1 ? 'Second choice matched' : 'Different order from ideal'));
+
+        const getStmt = (tid) => triad.items.find(i => i.traitId === tid).text;
+
+        const userListHtml = userOrder.map((tid, idx) => {
+          const trait = TRAIT_MAP[tid];
+          const isMatch = triad.idealOrder[idx] === tid;
+          return `
+            <div class="order-item">
+              <span class="order-rank ${isMatch ? 'match' : ''}">${idx + 1}</span>
+              <div>
+                <div class="order-stmt">${escapeHtml(getStmt(tid))}</div>
+                <div class="order-trait">
+                  <span class="tier-dot t${trait.tier}" aria-hidden="true"></span>
+                  <span>${escapeHtml(trait.name)}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const idealListHtml = triad.idealOrder.map((tid, idx) => {
+          const trait = TRAIT_MAP[tid];
+          return `
+            <div class="order-item">
+              <span class="order-rank match">${idx + 1}</span>
+              <div>
+                <div class="order-stmt">${escapeHtml(getStmt(tid))}</div>
+                <div class="order-trait">
+                  <span class="tier-dot t${trait.tier}" aria-hidden="true"></span>
+                  <span>${escapeHtml(trait.name)} (Tier ${trait.tier})</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const isLast = state.currentIndex + 1 >= state.triads.length;
+
+        return `
+          <section class="card stack-md" aria-labelledby="feedback-heading">
+            <div class="score-banner ${bannerClass}">
+              <div>
+                <div class="eyebrow" style="color: var(--text-secondary);">Triad Feedback</div>
+                <h2 id="feedback-heading" style="font-size:1.15rem; margin-top:2px;">${bannerLabel}</h2>
+              </div>
+              <div class="score-pill">${points} / 3</div>
+            </div>
+
+            <div class="compare-grid">
+              <div class="order-box">
+                <div class="order-box-label">Your Order (1 = Most · 3 = Least)</div>
+                ${userListHtml}
+              </div>
+              <div class="order-box">
+                <div class="order-box-label">Ideal Order</div>
+                ${idealListHtml}
+              </div>
+            </div>
+
+            <div class="explanation-box">
+              <div class="explanation-label">Operational Reasoning</div>
+              <div>${escapeHtml(triad.explanation)}</div>
+            </div>
+
+            <button type="button" class="btn btn-primary" id="btn-continue" style="width:100%;">
+              ${isLast ? 'View Final Results' : 'Continue'} &rarr;
+            </button>
+          </section>
+        `;
+      }
+
+      function renderSessionScreen() {
+        let bodyHtml = '';
+        if (state.showingExitConfirm) {
+          bodyHtml = renderExitConfirmPanel();
+        } else if (state.showingFeedback) {
+          bodyHtml = renderPracticeFeedbackCard();
+        } else {
+          bodyHtml = renderTriadCard();
+        }
+
+        appEl.innerHTML = `
+          <div>
+            ${renderSessionTopBar()}
+            ${bodyHtml}
+          </div>
+        `;
+
+        // Bind top bar Exit button
+        document.getElementById('btn-exit-session').addEventListener('click', openExitConfirm);
+
+        if (state.showingExitConfirm) {
+          document.getElementById('btn-confirm-keep').addEventListener('click', keepGoing);
+          document.getElementById('btn-confirm-quit').addEventListener('click', quitToStart);
+          const resBtn = document.getElementById('btn-confirm-results');
+          if (resBtn) resBtn.addEventListener('click', finishEarlyWithResults);
+        } else if (state.showingFeedback) {
+          const contBtn = document.getElementById('btn-continue');
+          contBtn.addEventListener('click', advanceToNextTriad);
+        } else {
+          appEl.querySelectorAll('.statement-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              handleStatementPick(btn.getAttribute('data-trait'));
+            });
+          });
+        }
+      }
+
+      function renderResultsScreen() {
+        const analytics = computeResultsAnalytics();
+        const modeTitle = state.mode === 'exam'
+          ? 'Exam'
+          : (state.isRetryMissed ? 'Missed triads practice' : 'Practice');
+
+        let statusText = `${modeTitle} complete`;
+        if (state.endedEarly) {
+          statusText = `${modeTitle} ended early`;
+        } else if (state.timeExpired) {
+          statusText = `${modeTitle} ended early · time up`;
+        }
+
+        const profileRowsHtml = analytics.seenStats.map(st => {
+          const mPct = (st.m / st.total) * 100;
+          const sPct = (st.s / st.total) * 100;
+          const lPct = (st.l / st.total) * 100;
+          return `
+            <div class="profile-row">
+              <div class="profile-row-top">
+                <span class="profile-trait-name">
+                  <span class="tier-dot t${st.trait.tier}" aria-hidden="true"></span>
+                  <span>${escapeHtml(st.trait.name)}</span>
+                </span>
+                <span class="profile-counts">M:${st.m} S:${st.s} L:${st.l}</span>
+              </div>
+              <div class="stacked-bar" aria-label="${escapeHtml(st.trait.name)}: Most ${st.m}, Second ${st.s}, Least ${st.l}">
+                <div class="bar-seg-m" style="width:${mPct.toFixed(1)}%"></div>
+                <div class="bar-seg-s" style="width:${sPct.toFixed(1)}%"></div>
+                <div class="bar-seg-l" style="width:${lPct.toFixed(1)}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const missedHtml = analytics.missed.length === 0
+          ? `<p style="margin:10px 0 0; color: var(--accent-teal); font-size:0.94rem;">
+               Clean sweep! Every triad you answered matched the ideal order.
+             </p>`
+          : `<div class="missed-list">
+              ${analytics.missed.map(item => {
+                const youStr = item.userOrder.map(id => TRAIT_MAP[id].shortName).join(' → ');
+                const idealStr = item.triad.idealOrder.map(id => TRAIT_MAP[id].shortName).join(' → ');
+                return `
+                  <article class="missed-card">
+                    <div class="missed-order-line you">YOU: ${escapeHtml(youStr)}</div>
+                    <div class="missed-order-line ideal">IDEAL: ${escapeHtml(idealStr)}</div>
+                    <div class="missed-exp">${escapeHtml(item.triad.explanation)}</div>
+                  </article>
+                `;
+              }).join('')}
+            </div>`;
+
+        const retryBtnHtml = analytics.missed.length > 0
+          ? `<button type="button" class="btn btn-primary" id="btn-retry-missed">
+               Retry missed triads (${analytics.missed.length})
+             </button>`
+          : '';
+
+        appEl.innerHTML = `
+          <div class="stack-lg">
+            <section class="card stack-md">
+              <div class="results-hero">
+                <div>
+                  <div class="eyebrow">${escapeHtml(statusText)}</div>
+                  <h1 style="font-size:1.65rem; margin-top:6px;">Session Summary</h1>
+                </div>
+                <div style="text-align:right;">
+                  <div class="score-big">${analytics.percent}%</div>
+                  <div class="score-meta">
+                    ${analytics.totalPoints} / ${analytics.maxPoints} pts · ${analytics.answeredCount} ${analytics.answeredCount === 1 ? 'triad' : 'triads'}
+                  </div>
+                </div>
+              </div>
+
+              <div class="summary-callout">
+                ${escapeHtml(analytics.summaryText)}
+              </div>
+
+              <div class="results-actions">
+                ${retryBtnHtml}
+                <button type="button" class="btn btn-secondary" id="btn-back-start">Back to start</button>
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="profile-heading">
+              <div class="eyebrow">Trait Profile</div>
+              <h2 id="profile-heading" style="font-size:1.2rem; margin-top:4px;">Most / Second / Least distribution</h2>
+              <div class="legend-row">
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--bar-most);"></span>Most (M)</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--bar-second);"></span>Second (S)</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--bar-least);"></span>Least (L)</span>
+              </div>
+              <div class="profile-list">
+                ${profileRowsHtml}
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="missed-heading">
+              <div class="eyebrow">Review Differences</div>
+              <h2 id="missed-heading" style="font-size:1.2rem; margin-top:4px;">
+                Triads differing from ideal (${analytics.missed.length})
+              </h2>
+              ${missedHtml}
+            </section>
+          </div>
+        `;
+
+        // The results screen can re-render, so only offer the save once per session.
+        if (!state.scoreOffered && analytics.maxPoints > 0) {
+          state.scoreOffered = true;
+          window.ATCScore.offer({
+            gameId: 'behavioural',
+            score: (analytics.totalPoints / analytics.maxPoints) * 100,
+            rawScore: `${analytics.totalPoints}/${analytics.maxPoints} pts`,
+            notes: statusText
+          });
+        }
+
+        document.getElementById('btn-back-start').addEventListener('click', quitToStart);
+        const retryBtn = document.getElementById('btn-retry-missed');
+        if (retryBtn) {
+          retryBtn.addEventListener('click', () => {
+            const missedTriads = analytics.missed.map(item => item.triad);
+            startSession('practice', missedTriads);
+          });
+        }
+      }
+
+      function render() {
+        if (state.screen === 'start') {
+          renderStartScreen();
+        } else if (state.screen === 'session') {
+          renderSessionScreen();
+        } else if (state.screen === 'results') {
+          renderResultsScreen();
+        }
+      }
+
+      // Initial render
+      render();
+    })();
+  </script>
+<!-- ==================== ATC SCORE SYNC (paste just before </body>) ==================== -->
+<!-- At game over, call (saves automatically): window.ATCScore.offer({ gameId: 'spatial', score: 87.5, rawScore: '28/32', duration: '05:10', notes: 'Full test' }) -->
+<!-- gameId must be one of: behavioural | relationships | radar | accuracy | coded | spatial | diffdash -->
+<style>
+  #atc-score-panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0d1526; color: #e2e8f0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
+  #atc-score-panel * { box-sizing: border-box; }
+  #atc-score-panel [hidden] { display: none !important; }
+  #atc-score-panel .atc-title { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399; }
+  #atc-score-panel .atc-summary { margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #fff; }
+  #atc-score-panel .atc-summary span { font-size: 13px; font-weight: 500; color: #94a3b8; margin-left: 6px; }
+  #atc-score-panel label { display: block; margin-bottom: 4px; font-size: 12px; color: #cbd5e1; }
+  #atc-score-panel input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #67e8f9; font: 600 14px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+  #atc-score-panel input:focus { outline: none; border-color: #06b6d4; }
+  #atc-score-panel .atc-actions { display: flex; gap: 8px; margin-top: 12px; }
+  #atc-score-panel button { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: transparent; color: #cbd5e1; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+  #atc-score-panel button.atc-primary { border-color: #10b981; background: #10b981; color: #022c22; }
+  #atc-score-panel button:disabled { opacity: 0.6; cursor: default; }
+  #atc-score-panel .atc-status { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
+  #atc-score-panel .atc-status.atc-error { color: #fca5a5; }
+  #atc-score-panel .atc-status.atc-ok { color: #6ee7b7; }
+</style>
+<script>
+  (function () {
+    const SCORES_API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+    const CALLSIGN_KEY = 'atc_callsign';
+
+    function readCallsign() {
+      try { return JSON.parse(window.localStorage.getItem(CALLSIGN_KEY) || '""'); } catch (e) { return ''; }
+    }
+
+    function writeCallsign(value) {
+      try { window.localStorage.setItem(CALLSIGN_KEY, JSON.stringify(value)); } catch (e) {}
+    }
+
+    function sanitizeCallsign(value) {
+      return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    // Saves the result as soon as the game ends. The player never types or changes the score;
+    // they are only asked for a callsign the first time, if this browser doesn't know one yet.
+    function offer(result) {
+      if (!/^https?:\/\//.test(SCORES_API_URL)) {
+        console.warn('ATCScore: SCORES_API_URL is not set, so this score was not saved.');
+        return;
+      }
+      const score = Math.round(Math.max(0, Math.min(100, Number(result.score) || 0)) * 10) / 10;
+
+      const old = document.getElementById('atc-score-panel');
+      if (old) old.remove();
+
+      const panel = el('div');
+      panel.id = 'atc-score-panel';
+      panel.setAttribute('role', 'status');
+      panel.setAttribute('aria-label', 'Leaderboard save');
+
+      const summary = el('p', 'atc-summary', score + '%');
+      if (result.rawScore) summary.appendChild(el('span', '', String(result.rawScore)));
+      const status = el('p', 'atc-status');
+      status.setAttribute('aria-live', 'polite');
+      const actions = el('div', 'atc-actions');
+      const saveBtn = el('button', 'atc-primary', 'Save');
+      saveBtn.type = 'button';
+      actions.append(saveBtn);
+
+      let input = null;
+      const known = sanitizeCallsign(readCallsign());
+      panel.append(el('p', 'atc-title', 'Leaderboard'), summary);
+      if (known.length < 2) {
+        const label = el('label', '', 'Your Callsign (asked once)');
+        label.htmlFor = 'atc-score-callsign';
+        input = el('input');
+        input.id = 'atc-score-callsign';
+        input.maxLength = 16;
+        input.autocomplete = 'off';
+        input.placeholder = 'e.g. QFA-12';
+        panel.append(label, input, actions);
+      } else {
+        actions.hidden = true;
+        panel.append(actions);
+      }
+      panel.append(status);
+      document.body.appendChild(panel);
+
+      function setStatus(text, tone) {
+        status.textContent = text;
+        status.className = 'atc-status' + (tone ? ' atc-' + tone : '');
+      }
+
+      let saving = false;
+      async function save() {
+        if (saving) return;
+        const callsign = input ? sanitizeCallsign(input.value) : known;
+        if (callsign.length < 2) {
+          setStatus('Callsign must be 2-16 letters, numbers or hyphens.', 'error');
+          if (input) input.focus();
+          return;
+        }
+        writeCallsign(callsign);
+        saving = true;
+        saveBtn.disabled = true;
+        if (input) input.disabled = true;
+        setStatus('Saving for ' + callsign + '...');
+        try {
+          // No Content-Type header: keeps this a "simple" request so Apps Script needs no CORS preflight.
+          const res = await fetch(SCORES_API_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              callsign: callsign,
+              gameId: result.gameId,
+              score: score,
+              rawScore: result.rawScore || '',
+              duration: result.duration || '',
+              notes: result.notes || '',
+              playerKey: window.atcPlayerKey(),
+              source: 'auto'
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Save failed');
+          actions.hidden = true;
+          setStatus('Saved for ' + callsign + '.', 'ok');
+          setTimeout(() => panel.remove(), 3000);
+        } catch (err) {
+          console.error('ATCScore save failed:', err);
+          setStatus('Could not save: ' + err.message, 'error');
+          saveBtn.textContent = 'Try again';
+          saveBtn.disabled = false;
+          actions.hidden = false;
+          if (input) input.disabled = false;
+        } finally {
+          saving = false;
+        }
+      }
+
+      if (input) {
+        // Keep typing in the callsign box from triggering the game's keyboard shortcuts.
+        ['keydown', 'keyup', 'keypress'].forEach(type => {
+          input.addEventListener(type, (e) => {
+            e.stopPropagation();
+            if (type === 'keydown' && e.key === 'Enter') save();
+          });
+        });
+        input.addEventListener('input', () => { input.value = sanitizeCallsign(input.value); });
+        setTimeout(() => input.focus(), 50);
+      }
+      saveBtn.addEventListener('click', save);
+      if (!input) save();
+    }
+
+    window.ATCScore = { offer: offer };
+  })();
+</script>
+<!-- ==================== END ATC SCORE SYNC ==================== -->
+</body>
+</html>

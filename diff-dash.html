@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // ATC player key: a random id kept in this browser and sent with every save,
+  // so the sheet owner can see which saves came from the same browser.
+  window.atcPlayerKey = function () {
+    var KEY = 'atc_player_key';
+    try {
+      var k = window.localStorage.getItem(KEY);
+      if (!k || !/^[a-f0-9]{32}$/.test(k)) {
+        var a = new Uint8Array(16);
+        window.crypto.getRandomValues(a);
+        k = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        window.localStorage.setItem(KEY, k);
+      }
+      return k;
+    } catch (e) { return ''; }
+  };
+</script>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diff Dash — Short-Term Memory Aptitude Test</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #070b14;
+      --panel-bg: #0f172a;
+      --lcd-bg: #050a14;
+      --accent-cyan: #22d3ee;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 50% -10%, rgba(34, 211, 238, 0.14), transparent 55%),
+        radial-gradient(circle at 85% 95%, rgba(56, 189, 248, 0.08), transparent 45%),
+        var(--bg-deep);
+      color: #f8fafc;
+      min-height: 100dvh;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    .font-digital {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Instrument chassis */
+    .console-shell {
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(10, 15, 29, 0.98) 100%);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow:
+        0 24px 60px -15px rgba(0, 0, 0, 0.8),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    /* Digital LCD readout window */
+    .lcd-screen {
+      background:
+        linear-gradient(180deg, rgba(15, 23, 42, 0.55) 0%, rgba(5, 10, 20, 0.95) 100%),
+        var(--lcd-bg);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      box-shadow:
+        inset 0 6px 24px rgba(0, 0, 0, 0.85),
+        inset 0 0 0 1px rgba(15, 23, 42, 0.9),
+        0 0 28px rgba(34, 211, 238, 0.06);
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .lcd-screen::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(255, 255, 255, 0.018) 0px,
+        rgba(255, 255, 255, 0.018) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      pointer-events: none;
+    }
+
+    .lcd-screen.lcd-correct {
+      border-color: rgba(16, 185, 129, 0.65);
+      box-shadow:
+        inset 0 6px 24px rgba(0, 0, 0, 0.85),
+        0 0 32px rgba(16, 185, 129, 0.22);
+    }
+
+    .lcd-screen.lcd-wrong {
+      border-color: rgba(244, 63, 94, 0.7);
+      box-shadow:
+        inset 0 6px 24px rgba(0, 0, 0, 0.85),
+        0 0 32px rgba(244, 63, 94, 0.24);
+    }
+
+    .lcd-screen.lcd-memorize {
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow:
+        inset 0 6px 24px rgba(0, 0, 0, 0.85),
+        0 0 30px rgba(56, 189, 248, 0.18);
+    }
+
+    .digit-glow {
+      text-shadow: 0 0 26px rgba(34, 211, 238, 0.35);
+    }
+
+    @keyframes digitPop {
+      0% {
+        opacity: 0;
+        transform: scale(0.86);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    .animate-digit-pop {
+      animation: digitPop 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Tactile calculator keys */
+    .calc-key {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow:
+        0 4px 0 #020617,
+        0 6px 14px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+      user-select: none;
+    }
+
+    .calc-key:hover:not(:disabled) {
+      border-color: rgba(34, 211, 238, 0.55);
+      background: linear-gradient(180deg, #263449 0%, #162033 100%);
+    }
+
+    .calc-key:active:not(:disabled),
+    .calc-key.key-pressed {
+      transform: translateY(3px);
+      box-shadow:
+        0 1px 0 #020617,
+        0 2px 6px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .calc-key:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    /* Feedback states override disabled opacity so player clearly sees right/wrong keys */
+    .calc-key.key-correct {
+      opacity: 1 !important;
+      background: linear-gradient(180deg, #059669 0%, #047857 100%) !important;
+      border-color: #34d399 !important;
+      color: #ffffff !important;
+      box-shadow:
+        0 4px 0 #064e3b,
+        0 0 18px rgba(16, 185, 129, 0.45) !important;
+    }
+
+    .calc-key.key-wrong {
+      opacity: 1 !important;
+      background: linear-gradient(180deg, #e11d48 0%, #be123c 100%) !important;
+      border-color: #fb7185 !important;
+      color: #ffffff !important;
+      box-shadow:
+        0 4px 0 #881337,
+        0 0 18px rgba(244, 63, 94, 0.45) !important;
+    }
+
+    /* Primary action button */
+    .btn-primary {
+      background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      box-shadow:
+        0 4px 0 #075985,
+        0 10px 24px rgba(14, 165, 233, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-primary:active {
+      transform: translateY(3px);
+      box-shadow:
+        0 1px 0 #075985,
+        0 4px 12px rgba(14, 165, 233, 0.22);
+    }
+
+    /* Stop button */
+    .btn-stop {
+      background: linear-gradient(180deg, rgba(244, 63, 94, 0.16) 0%, rgba(190, 18, 60, 0.18) 100%);
+      border: 1px solid rgba(244, 63, 94, 0.38);
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+
+    .btn-stop:hover {
+      background: linear-gradient(180deg, rgba(244, 63, 94, 0.26) 0%, rgba(190, 18, 60, 0.28) 100%);
+      border-color: rgba(251, 113, 133, 0.6);
+    }
+
+    .btn-stop:active {
+      transform: translateY(1px);
+    }
+  </style>
+</head>
+<body class="flex items-center justify-center p-3 sm:p-5">
+  <main class="console-shell w-full max-w-md rounded-3xl p-4 sm:p-6 flex flex-col gap-4">
+    <!-- Top Header Bar -->
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400">
+          <!-- Digital pulse icon -->
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <path d="M7 12h2l1.5-3 3 6 1.5-3h2" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white leading-none">
+            DIFF DASH
+          </h1>
+          <p class="text-[11px] text-slate-400 font-medium tracking-wide uppercase mt-1">
+            Short-Term Memory Test
+          </p>
+        </div>
+      </div>
+
+      <!-- Sound Mute / Unmute Toggle -->
+      <button
+        id="soundToggleBtn"
+        type="button"
+        aria-label="Toggle sound effects"
+        title="Toggle sound effects"
+        class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70 text-slate-300 hover:text-white hover:border-slate-500 transition cursor-pointer"
+      >
+        <svg id="soundOnIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="soundOffIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+    </header>
+
+    <!-- =========================================================
+         VIEW 1: START / IDLE SCREEN
+    ========================================================== -->
+    <section id="startScreen" class="flex flex-col gap-4">
+      <div class="lcd-screen rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-digital uppercase tracking-widest text-sky-400">
+            APTITUDE BRIEFING
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-[11px] font-digital text-emerald-400">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            READY
+          </span>
+        </div>
+
+        <ol class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+          <li class="flex gap-2.5">
+            <span class="font-digital text-sky-400 font-bold">1.</span>
+            <span>Memorize the starting digit shown for <strong class="text-white">1.5 seconds</strong> before it disappears.</span>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="font-digital text-sky-400 font-bold">2.</span>
+            <span>When the next digit appears, enter the <strong class="text-white">absolute difference</strong> <span class="font-digital text-sky-300">|Previous − Current|</span> within <strong class="text-white">5 seconds</strong>.</span>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="font-digital text-sky-400 font-bold">3.</span>
+            <span>Remember the current digit for the next task. Complete <strong class="text-white">20 tasks</strong> with accuracy above <strong class="text-emerald-400">80%</strong> to pass.</span>
+          </li>
+        </ol>
+      </div>
+
+      <!-- Quick Rules Pills (no mention of 0–4 range) -->
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="rounded-2xl bg-slate-900/75 border border-slate-800 p-3">
+          <div class="font-digital text-base sm:text-lg font-bold text-sky-400">20</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Tasks / Set</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/75 border border-slate-800 p-3">
+          <div class="font-digital text-base sm:text-lg font-bold text-amber-400">5.0s</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Time / Task</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/75 border border-slate-800 p-3">
+          <div class="font-digital text-base sm:text-lg font-bold text-emerald-400">&gt;80%</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Pass Mark</div>
+        </div>
+      </div>
+
+      <!-- Start Button -->
+      <div class="flex flex-col gap-2 pt-1">
+        <button
+          id="startBtn"
+          type="button"
+          class="btn-primary w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base sm:text-lg text-white tracking-wide cursor-pointer"
+        >
+          Start Set (20 Tasks)
+        </button>
+        <p class="text-center text-xs text-slate-400">
+          Use on-screen buttons or <span class="font-digital text-slate-200">Keys 0–9</span> &bull; Press <span class="font-digital text-slate-200">Enter</span> or <span class="font-digital text-slate-200">Space</span> to start
+        </p>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 2: ACTIVE GAME SCREEN
+    ========================================================== -->
+    <section id="gameScreen" class="hidden flex-col gap-3.5">
+      <!-- Compact Stats HUD -->
+      <div class="grid grid-cols-4 gap-2 text-center">
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-2 py-2">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Task</div>
+          <div id="hudRound" class="font-digital text-sm sm:text-base font-bold text-white mt-0.5">0/20</div>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-2 py-2">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Score</div>
+          <div id="hudScore" class="font-digital text-sm sm:text-base font-bold text-emerald-400 mt-0.5">0/0</div>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-2 py-2">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Streak</div>
+          <div id="hudStreak" class="font-digital text-sm sm:text-base font-bold text-sky-400 mt-0.5">0</div>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-2 py-2">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Best</div>
+          <div id="hudBest" class="font-digital text-sm sm:text-base font-bold text-amber-400 mt-0.5">0</div>
+        </div>
+      </div>
+
+      <!-- Digital Number Display Window -->
+      <div id="lcdContainer" class="lcd-screen rounded-2xl p-4 flex flex-col justify-between min-h-[188px] sm:min-h-[208px]">
+        <!-- Top LCD Status Strip -->
+        <div class="flex items-center justify-between gap-2 z-10">
+          <span
+            id="phaseBadge"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-digital font-bold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-400/30"
+          >
+            MEMORIZE
+          </span>
+          <span id="timerReadout" class="font-digital text-sm font-bold text-sky-300">
+            1.5s
+          </span>
+        </div>
+
+        <!-- Center Digit Display -->
+        <div class="flex-1 flex items-center justify-center z-10 py-1">
+          <div
+            id="digitDisplay"
+            class="font-digital digit-glow text-7xl sm:text-8xl font-extrabold text-white leading-none select-none"
+          >
+            &nbsp;
+          </div>
+        </div>
+
+        <!-- Feedback Line + Countdown Progress Bar -->
+        <div class="flex flex-col gap-2 z-10">
+          <div
+            id="feedbackText"
+            class="h-5 flex items-center justify-center text-xs sm:text-sm font-digital font-bold tracking-wide text-center"
+          >
+            &nbsp;
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-900/95 border border-slate-800 overflow-hidden">
+            <div
+              id="timerBar"
+              class="h-full rounded-full bg-cyan-400 transition-colors duration-150"
+              style="width: 100%;"
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tactile 5x2 Keypad (0–4 Top Row, 5–9 Bottom Row) -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+            Answer |Previous − Current|
+          </span>
+          <span class="text-[11px] text-slate-400 font-digital">
+            Keys 0–9
+          </span>
+        </div>
+
+        <div id="keypad" class="grid grid-cols-5 gap-2">
+          <button type="button" data-val="0" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">0</button>
+          <button type="button" data-val="1" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">1</button>
+          <button type="button" data-val="2" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">2</button>
+          <button type="button" data-val="3" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">3</button>
+          <button type="button" data-val="4" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">4</button>
+          <button type="button" data-val="5" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">5</button>
+          <button type="button" data-val="6" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">6</button>
+          <button type="button" data-val="7" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">7</button>
+          <button type="button" data-val="8" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">8</button>
+          <button type="button" data-val="9" class="calc-key rounded-2xl py-3 sm:py-3.5 font-digital text-xl sm:text-2xl font-extrabold text-slate-100 cursor-pointer">9</button>
+        </div>
+      </div>
+
+      <!-- Stop Game Control -->
+      <button
+        id="stopBtn"
+        type="button"
+        class="btn-stop w-full py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-rose-300 tracking-wide cursor-pointer"
+      >
+        Stop Game
+      </button>
+    </section>
+
+    <!-- =========================================================
+         VIEW 3: RESULTS SCREEN
+    ========================================================== -->
+    <section id="resultsScreen" class="hidden flex-col gap-4">
+      <!-- Pass / Fail Banner -->
+      <div
+        id="resultBanner"
+        class="rounded-2xl p-5 text-center border flex flex-col items-center gap-1.5"
+      >
+        <div
+          id="resultVerdict"
+          class="font-digital text-3xl sm:text-4xl font-extrabold tracking-tight"
+        >
+          YOU PASS
+        </div>
+        <p id="resultSubtext" class="text-xs sm:text-sm text-slate-300">
+          Set completed (20/20 tasks)
+        </p>
+      </div>
+
+      <!-- Results Metrics Grid -->
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Score</div>
+          <div id="resScore" class="font-digital text-xl sm:text-2xl font-extrabold text-white mt-1">0/0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Accuracy</div>
+          <div id="resAccuracy" class="font-digital text-xl sm:text-2xl font-extrabold text-sky-400 mt-1">0%</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Best Streak</div>
+          <div id="resBestStreak" class="font-digital text-xl sm:text-2xl font-extrabold text-amber-400 mt-1">0</div>
+        </div>
+      </div>
+
+      <!-- Play Again Action -->
+      <div class="flex flex-col gap-2 pt-1">
+        <button
+          id="playAgainBtn"
+          type="button"
+          class="btn-primary w-full py-3.5 sm:py-4 rounded-2xl font-bold text-base sm:text-lg text-white tracking-wide cursor-pointer"
+        >
+          Play Again
+        </button>
+        <p class="text-center text-xs text-slate-400">
+          Press <span class="font-digital text-slate-200">Enter</span> or <span class="font-digital text-slate-200">Space</span> to start a new set
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================
+      // CONSTANTS & CONFIGURATION
+      // =========================================================
+      const TOTAL_ROUNDS = 20;
+      const MEMORIZE_MS = 1500;
+      const GAP_MS = 350;
+      const ROUND_TIME_MS = 5000;
+      const CORRECT_FEEDBACK_MS = 450;
+      const WRONG_FEEDBACK_MS = 1200;
+
+      // Explicit state machine states
+      const STATES = Object.freeze({
+        IDLE: 'IDLE',
+        MEMORIZE: 'MEMORIZE',
+        GAP: 'GAP',
+        PLAYING: 'PLAYING',
+        FEEDBACK: 'FEEDBACK',
+        RESULTS: 'RESULTS',
+      });
+
+      // =========================================================
+      // DOM REFERENCES
+      // =========================================================
+      const dom = {
+        startScreen: document.getElementById('startScreen'),
+        gameScreen: document.getElementById('gameScreen'),
+        resultsScreen: document.getElementById('resultsScreen'),
+
+        startBtn: document.getElementById('startBtn'),
+        stopBtn: document.getElementById('stopBtn'),
+        playAgainBtn: document.getElementById('playAgainBtn'),
+
+        soundToggleBtn: document.getElementById('soundToggleBtn'),
+        soundOnIcon: document.getElementById('soundOnIcon'),
+        soundOffIcon: document.getElementById('soundOffIcon'),
+
+        hudRound: document.getElementById('hudRound'),
+        hudScore: document.getElementById('hudScore'),
+        hudStreak: document.getElementById('hudStreak'),
+        hudBest: document.getElementById('hudBest'),
+
+        lcdContainer: document.getElementById('lcdContainer'),
+        phaseBadge: document.getElementById('phaseBadge'),
+        timerReadout: document.getElementById('timerReadout'),
+        digitDisplay: document.getElementById('digitDisplay'),
+        feedbackText: document.getElementById('feedbackText'),
+        timerBar: document.getElementById('timerBar'),
+
+        keypadButtons: Array.from(document.querySelectorAll('#keypad button[data-val]')),
+
+        resultBanner: document.getElementById('resultBanner'),
+        resultVerdict: document.getElementById('resultVerdict'),
+        resultSubtext: document.getElementById('resultSubtext'),
+        resScore: document.getElementById('resScore'),
+        resAccuracy: document.getElementById('resAccuracy'),
+        resBestStreak: document.getElementById('resBestStreak'),
+      };
+
+      // =========================================================
+      // GAME STATE & TRACKED TIMER HANDLES
+      // =========================================================
+      const state = {
+        phase: STATES.IDLE,
+        round: 0,
+        score: 0,
+        answered: 0,
+        streak: 0,
+        bestStreak: 0,
+        prevNum: null,
+        currNum: null,
+        expectedDiff: null,
+        timeoutId: null,
+        rafId: null,
+        soundEnabled: true,
+      };
+
+      // =========================================================
+      // WEB AUDIO SYNTHESIZER (NO EXTERNAL ASSETS)
+      // =========================================================
+      let audioCtx = null;
+
+      function getAudioContext() {
+        if (!state.soundEnabled) return null;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            audioCtx = new Ctx();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          return audioCtx;
+        } catch {
+          return null;
+        }
+      }
+
+      function playTone(freq, durationSec, type = 'sine', volume = 0.06, delaySec = 0) {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime + delaySec;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(volume, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start(now);
+          osc.stop(now + durationSec + 0.02);
+        } catch {
+          // Safely ignore audio restrictions
+        }
+      }
+
+      const sfx = {
+        start() {
+          playTone(523.25, 0.09, 'triangle', 0.055, 0);
+          playTone(659.25, 0.11, 'triangle', 0.055, 0.07);
+        },
+        tick() {
+          playTone(440, 0.045, 'sine', 0.035, 0);
+        },
+        correct() {
+          playTone(587.33, 0.08, 'sine', 0.06, 0);
+          playTone(880, 0.12, 'sine', 0.065, 0.055);
+        },
+        wrong() {
+          playTone(210, 0.16, 'sawtooth', 0.045, 0);
+          playTone(155, 0.22, 'sawtooth', 0.045, 0.1);
+        },
+        pass() {
+          playTone(523.25, 0.1, 'triangle', 0.06, 0);
+          playTone(659.25, 0.1, 'triangle', 0.06, 0.09);
+          playTone(783.99, 0.16, 'triangle', 0.065, 0.18);
+        },
+        fail() {
+          playTone(311.13, 0.14, 'triangle', 0.055, 0);
+          playTone(261.63, 0.22, 'triangle', 0.055, 0.12);
+        },
+      };
+
+      // =========================================================
+      // CENTRAL TIMER CLEANUP (PREVENTS GHOST TIMERS / DOUBLE ROUNDS)
+      // =========================================================
+      function clearAllTimers() {
+        if (state.timeoutId !== null) {
+          clearTimeout(state.timeoutId);
+          state.timeoutId = null;
+        }
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+      }
+
+      // =========================================================
+      // NUMBER GENERATION (0–9 DIGITS, UNIFORM 0–4 ABSOLUTE DIFF)
+      // =========================================================
+      function generateNextDigit(prevNum) {
+        // Pick target difference uniformly from [0, 1, 2, 3, 4]
+        const d = Math.floor(Math.random() * 5);
+        if (d === 0) return prevNum;
+
+        const candidates = [];
+        if (prevNum + d <= 9) candidates.push(prevNum + d);
+        if (prevNum - d >= 0) candidates.push(prevNum - d);
+
+        return candidates[Math.floor(Math.random() * candidates.length)];
+      }
+
+      // =========================================================
+      // UI HELPERS
+      // =========================================================
+      function showView(viewName) {
+        dom.startScreen.classList.toggle('hidden', viewName !== 'start');
+        dom.startScreen.classList.toggle('flex', viewName === 'start');
+
+        dom.gameScreen.classList.toggle('hidden', viewName !== 'game');
+        dom.gameScreen.classList.toggle('flex', viewName === 'game');
+
+        dom.resultsScreen.classList.toggle('hidden', viewName !== 'results');
+        dom.resultsScreen.classList.toggle('flex', viewName === 'results');
+      }
+
+      function updateHud() {
+        dom.hudRound.textContent = `${state.round}/${TOTAL_ROUNDS}`;
+        dom.hudScore.textContent = `${state.score}/${state.answered}`;
+        dom.hudStreak.textContent = String(state.streak);
+        dom.hudBest.textContent = String(state.bestStreak);
+      }
+
+      function setKeypadEnabled(enabled) {
+        dom.keypadButtons.forEach((btn) => {
+          btn.disabled = !enabled;
+        });
+      }
+
+      function clearKeypadHighlights() {
+        dom.keypadButtons.forEach((btn) => {
+          btn.classList.remove('key-correct', 'key-wrong', 'key-pressed');
+        });
+      }
+
+      function setLcdMood(mood) {
+        dom.lcdContainer.classList.remove('lcd-correct', 'lcd-wrong', 'lcd-memorize');
+        if (mood === 'correct') dom.lcdContainer.classList.add('lcd-correct');
+        else if (mood === 'wrong') dom.lcdContainer.classList.add('lcd-wrong');
+        else if (mood === 'memorize') dom.lcdContainer.classList.add('lcd-memorize');
+      }
+
+      function renderDigit(value) {
+        dom.digitDisplay.classList.remove('animate-digit-pop');
+        if (value === null || value === undefined) {
+          dom.digitDisplay.innerHTML = '&nbsp;';
+          return;
+        }
+        dom.digitDisplay.textContent = String(value);
+        // Trigger reflow so pop animation replays cleanly even for repeated digits
+        void dom.digitDisplay.offsetWidth;
+        dom.digitDisplay.classList.add('animate-digit-pop');
+      }
+
+      function setPhaseBadge(text, variant) {
+        dom.phaseBadge.textContent = text;
+        dom.phaseBadge.className =
+          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-digital font-bold uppercase tracking-wider border ';
+
+        if (variant === 'memorize') {
+          dom.phaseBadge.className += 'bg-sky-500/15 text-sky-300 border-sky-400/35';
+        } else if (variant === 'gap') {
+          dom.phaseBadge.className += 'bg-slate-800/80 text-slate-400 border-slate-700';
+        } else if (variant === 'playing') {
+          dom.phaseBadge.className += 'bg-cyan-500/15 text-cyan-300 border-cyan-400/35';
+        } else if (variant === 'correct') {
+          dom.phaseBadge.className += 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40';
+        } else if (variant === 'wrong') {
+          dom.phaseBadge.className += 'bg-rose-500/15 text-rose-300 border-rose-400/40';
+        }
+      }
+
+      function setFeedback(text, tone = 'neutral') {
+        if (!text) {
+          dom.feedbackText.innerHTML = '&nbsp;';
+          dom.feedbackText.className =
+            'h-5 flex items-center justify-center text-xs sm:text-sm font-digital font-bold tracking-wide text-center text-slate-400';
+          return;
+        }
+
+        const colorClass =
+          tone === 'correct'
+            ? 'text-emerald-400'
+            : tone === 'wrong'
+            ? 'text-rose-400'
+            : 'text-sky-300';
+
+        dom.feedbackText.textContent = text;
+        dom.feedbackText.className = `h-5 flex items-center justify-center text-xs sm:text-sm font-digital font-bold tracking-wide text-center ${colorClass}`;
+      }
+
+      function setTimerBarVisual(fraction, colorMode) {
+        const clamped = Math.max(0, Math.min(1, fraction));
+        dom.timerBar.style.width = `${(clamped * 100).toFixed(2)}%`;
+
+        dom.timerBar.classList.remove('bg-cyan-400', 'bg-sky-400', 'bg-amber-400', 'bg-rose-500', 'bg-emerald-400');
+        if (colorMode === 'memorize') {
+          dom.timerBar.classList.add('bg-sky-400');
+        } else if (colorMode === 'correct') {
+          dom.timerBar.classList.add('bg-emerald-400');
+        } else if (colorMode === 'wrong') {
+          dom.timerBar.classList.add('bg-rose-500');
+        } else {
+          // Countdown color shift: cyan -> amber -> red
+          if (clamped > 0.5) dom.timerBar.classList.add('bg-cyan-400');
+          else if (clamped > 0.25) dom.timerBar.classList.add('bg-amber-400');
+          else dom.timerBar.classList.add('bg-rose-500');
+        }
+      }
+
+      // =========================================================
+      // CORE STATE MACHINE FLOW
+      // =========================================================
+
+      /**
+       * Resets all metrics and starts the 1.5s MEMORIZE phase.
+       */
+      function startNewSet() {
+        clearAllTimers();
+
+        state.round = 0;
+        state.score = 0;
+        state.answered = 0;
+        state.streak = 0;
+        state.bestStreak = 0;
+        state.prevNum = Math.floor(Math.random() * 10);
+        state.currNum = null;
+        state.expectedDiff = null;
+        state.phase = STATES.MEMORIZE;
+
+        showView('game');
+        updateHud();
+        clearKeypadHighlights();
+        setKeypadEnabled(false);
+        setLcdMood('memorize');
+        setPhaseBadge('MEMORIZE', 'memorize');
+        setFeedback('Remember this starting digit', 'neutral');
+        renderDigit(state.prevNum);
+        sfx.start();
+
+        const startTime = performance.now();
+
+        function animateMemorizeBar(now) {
+          if (state.phase !== STATES.MEMORIZE) return;
+          const elapsed = now - startTime;
+          const remaining = Math.max(0, MEMORIZE_MS - elapsed);
+          setTimerBarVisual(remaining / MEMORIZE_MS, 'memorize');
+          dom.timerReadout.textContent = `${(remaining / 1000).toFixed(1)}s`;
+          dom.timerReadout.className = 'font-digital text-sm font-bold text-sky-300';
+
+          if (remaining > 0) {
+            state.rafId = requestAnimationFrame(animateMemorizeBar);
+          }
+        }
+
+        state.rafId = requestAnimationFrame(animateMemorizeBar);
+        state.timeoutId = setTimeout(enterGapPhase, MEMORIZE_MS);
+      }
+
+      /**
+       * 350ms blank-screen transition so the starting digit clearly disappears.
+       */
+      function enterGapPhase() {
+        clearAllTimers();
+        state.phase = STATES.GAP;
+
+        setLcdMood('neutral');
+        setPhaseBadge('GET READY', 'gap');
+        setFeedback('', 'neutral');
+        renderDigit(null);
+        setTimerBarVisual(0, 'memorize');
+        dom.timerReadout.textContent = '—';
+        dom.timerReadout.className = 'font-digital text-sm font-bold text-slate-500';
+
+        state.timeoutId = setTimeout(nextRound, GAP_MS);
+      }
+
+      /**
+       * Advances to the next task (1..20) and starts the 5.0s countdown.
+       */
+      function nextRound() {
+        clearAllTimers();
+
+        state.round += 1;
+        state.currNum = generateNextDigit(state.prevNum);
+        state.expectedDiff = Math.abs(state.prevNum - state.currNum);
+        state.phase = STATES.PLAYING;
+
+        updateHud();
+        clearKeypadHighlights();
+        setKeypadEnabled(true);
+        setLcdMood('neutral');
+        setPhaseBadge(`TASK ${state.round} OF ${TOTAL_ROUNDS}`, 'playing');
+        setFeedback('', 'neutral');
+        renderDigit(state.currNum);
+        sfx.tick();
+
+        const roundStart = performance.now();
+
+        function tickCountdown(now) {
+          if (state.phase !== STATES.PLAYING) return;
+          const elapsed = now - roundStart;
+          const remaining = Math.max(0, ROUND_TIME_MS - elapsed);
+          const fraction = remaining / ROUND_TIME_MS;
+
+          setTimerBarVisual(fraction, 'countdown');
+          dom.timerReadout.textContent = `${(remaining / 1000).toFixed(1)}s`;
+
+          if (fraction > 0.5) {
+            dom.timerReadout.className = 'font-digital text-sm font-bold text-cyan-300';
+          } else if (fraction > 0.25) {
+            dom.timerReadout.className = 'font-digital text-sm font-bold text-amber-300';
+          } else {
+            dom.timerReadout.className = 'font-digital text-sm font-bold text-rose-400';
+          }
+
+          if (remaining <= 0) {
+            submitAnswer(null);
+            return;
+          }
+
+          state.rafId = requestAnimationFrame(tickCountdown);
+        }
+
+        state.rafId = requestAnimationFrame(tickCountdown);
+
+        // Safety timeout in case requestAnimationFrame is throttled in a background tab
+        state.timeoutId = setTimeout(() => {
+          if (state.phase === STATES.PLAYING) {
+            submitAnswer(null);
+          }
+        }, ROUND_TIME_MS + 20);
+      }
+
+      /**
+       * Handles answer submission (0–9) or timeout (digit === null).
+       */
+      function submitAnswer(digit) {
+        if (state.phase !== STATES.PLAYING) return;
+
+        // Immediately lock state and cancel active timers
+        state.phase = STATES.FEEDBACK;
+        clearAllTimers();
+        setKeypadEnabled(false);
+
+        state.answered += 1;
+        const isTimeout = digit === null;
+        const isCorrect = !isTimeout && digit === state.expectedDiff;
+
+        if (isCorrect) {
+          state.score += 1;
+          state.streak += 1;
+          if (state.streak > state.bestStreak) {
+            state.bestStreak = state.streak;
+          }
+
+          const pressedBtn = dom.keypadButtons[digit];
+          if (pressedBtn) pressedBtn.classList.add('key-correct');
+
+          setLcdMood('correct');
+          setPhaseBadge('CORRECT', 'correct');
+          setFeedback('Correct', 'correct');
+          setTimerBarVisual(1, 'correct');
+          sfx.correct();
+          updateHud();
+
+          state.timeoutId = setTimeout(advanceAfterFeedback, CORRECT_FEEDBACK_MS);
+        } else {
+          state.streak = 0;
+
+          if (!isTimeout && dom.keypadButtons[digit]) {
+            dom.keypadButtons[digit].classList.add('key-wrong');
+          }
+          if (dom.keypadButtons[state.expectedDiff]) {
+            dom.keypadButtons[state.expectedDiff].classList.add('key-correct');
+          }
+
+          const equation = `|${state.prevNum} − ${state.currNum}| = ${state.expectedDiff}`;
+          const message = isTimeout ? `Time's up — ${equation}` : equation;
+
+          setLcdMood('wrong');
+          setPhaseBadge(isTimeout ? "TIME'S UP" : 'INCORRECT', 'wrong');
+          setFeedback(message, 'wrong');
+          setTimerBarVisual(0, 'wrong');
+          if (isTimeout) {
+            dom.timerReadout.textContent = '0.0s';
+            dom.timerReadout.className = 'font-digital text-sm font-bold text-rose-400';
+          }
+          sfx.wrong();
+          updateHud();
+
+          state.timeoutId = setTimeout(advanceAfterFeedback, WRONG_FEEDBACK_MS);
+        }
+      }
+
+      /**
+       * Shifts current digit to previous digit and either continues or ends the set.
+       */
+      function advanceAfterFeedback() {
+        clearAllTimers();
+        state.prevNum = state.currNum;
+
+        if (state.round >= TOTAL_ROUNDS) {
+          endGame(false);
+        } else {
+          nextRound();
+        }
+      }
+
+      /**
+       * Ends the active set (either completed or stopped early) and renders results.
+       */
+      function endGame(stoppedEarly = false) {
+        clearAllTimers();
+        state.phase = STATES.RESULTS;
+        setKeypadEnabled(false);
+
+        const exactAccuracy = state.answered > 0 ? (state.score / state.answered) * 100 : 0;
+        const displayAccuracy = state.answered > 0 ? Math.round(exactAccuracy) : 0;
+        const passed = state.answered > 0 && exactAccuracy > 80;
+
+        dom.resScore.textContent = `${state.score}/${state.answered}`;
+        dom.resAccuracy.textContent = `${displayAccuracy}%`;
+        dom.resBestStreak.textContent = String(state.bestStreak);
+
+        if (passed) {
+          dom.resultBanner.className =
+            'rounded-2xl p-5 text-center border flex flex-col items-center gap-1.5 bg-emerald-500/15 border-emerald-400/45 shadow-[0_0_32px_rgba(16,185,129,0.18)]';
+          dom.resultVerdict.textContent = 'YOU PASS';
+          dom.resultVerdict.className =
+            'font-digital text-3xl sm:text-4xl font-extrabold tracking-tight text-emerald-400';
+          sfx.pass();
+        } else {
+          dom.resultBanner.className =
+            'rounded-2xl p-5 text-center border flex flex-col items-center gap-1.5 bg-rose-500/15 border-rose-400/45 shadow-[0_0_32px_rgba(244,63,94,0.18)]';
+          dom.resultVerdict.textContent = 'TRY AGAIN';
+          dom.resultVerdict.className =
+            'font-digital text-3xl sm:text-4xl font-extrabold tracking-tight text-rose-400';
+          sfx.fail();
+        }
+
+        if (stoppedEarly) {
+          dom.resultSubtext.textContent = `Stopped early (${state.answered} of ${TOTAL_ROUNDS} tasks answered)`;
+        } else {
+          dom.resultSubtext.textContent = `Set completed (${state.answered} of ${TOTAL_ROUNDS} tasks)`;
+        }
+
+        showView('results');
+
+        if (state.answered > 0) {
+          window.ATCScore.offer({
+            gameId: 'diffdash',
+            score: exactAccuracy,
+            rawScore: `${state.score}/${state.answered}`,
+            notes: stoppedEarly ? `Stopped early (${state.answered} of ${TOTAL_ROUNDS})` : 'Full set'
+          });
+        }
+      }
+
+      // =========================================================
+      // EVENT LISTENERS (MOUSE, TOUCH, KEYBOARD)
+      // =========================================================
+
+      dom.startBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        startNewSet();
+      });
+
+      dom.playAgainBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        startNewSet();
+      });
+
+      dom.stopBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (
+          state.phase === STATES.MEMORIZE ||
+          state.phase === STATES.GAP ||
+          state.phase === STATES.PLAYING ||
+          state.phase === STATES.FEEDBACK
+        ) {
+          endGame(true);
+        }
+      });
+
+      dom.soundToggleBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        state.soundEnabled = !state.soundEnabled;
+        dom.soundOnIcon.classList.toggle('hidden', !state.soundEnabled);
+        dom.soundOffIcon.classList.toggle('hidden', state.soundEnabled);
+        if (state.soundEnabled) {
+          sfx.tick();
+        }
+      });
+
+      // On-screen 0–9 keypad clicks
+      dom.keypadButtons.forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.currentTarget.blur();
+          if (state.phase !== STATES.PLAYING) return;
+          const val = Number(btn.dataset.val);
+          submitAnswer(val);
+        });
+      });
+
+      // Keyboard controls: 0–9 (top row & numpad) during PLAYING; Enter/Space in IDLE or RESULTS
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+
+        // Start or Play Again via Enter / Space only on IDLE or RESULTS
+        if (state.phase === STATES.IDLE || state.phase === STATES.RESULTS) {
+          if (e.key === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            startNewSet();
+          }
+          return;
+        }
+
+        // Digit input 0–9 during PLAYING
+        if (state.phase === STATES.PLAYING) {
+          let digit = null;
+
+          if (/^[0-9]$/.test(e.key)) {
+            digit = Number(e.key);
+          } else if (e.code) {
+            const numpadMatch = /^Numpad([0-9])$/.exec(e.code);
+            if (numpadMatch) {
+              digit = Number(numpadMatch[1]);
+            }
+          }
+
+          if (digit !== null) {
+            e.preventDefault();
+            const btn = dom.keypadButtons[digit];
+            if (btn) {
+              btn.classList.add('key-pressed');
+              setTimeout(() => btn.classList.remove('key-pressed'), 120);
+            }
+            submitAnswer(digit);
+          }
+        }
+      });
+    })();
+  </script>
+<!-- ==================== ATC SCORE SYNC (paste just before </body>) ==================== -->
+<!-- At game over, call (saves automatically): window.ATCScore.offer({ gameId: 'spatial', score: 87.5, rawScore: '28/32', duration: '05:10', notes: 'Full test' }) -->
+<!-- gameId must be one of: behavioural | relationships | radar | accuracy | coded | spatial | diffdash -->
+<style>
+  #atc-score-panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0d1526; color: #e2e8f0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
+  #atc-score-panel * { box-sizing: border-box; }
+  #atc-score-panel [hidden] { display: none !important; }
+  #atc-score-panel .atc-title { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399; }
+  #atc-score-panel .atc-summary { margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #fff; }
+  #atc-score-panel .atc-summary span { font-size: 13px; font-weight: 500; color: #94a3b8; margin-left: 6px; }
+  #atc-score-panel label { display: block; margin-bottom: 4px; font-size: 12px; color: #cbd5e1; }
+  #atc-score-panel input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #67e8f9; font: 600 14px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+  #atc-score-panel input:focus { outline: none; border-color: #06b6d4; }
+  #atc-score-panel .atc-actions { display: flex; gap: 8px; margin-top: 12px; }
+  #atc-score-panel button { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: transparent; color: #cbd5e1; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+  #atc-score-panel button.atc-primary { border-color: #10b981; background: #10b981; color: #022c22; }
+  #atc-score-panel button:disabled { opacity: 0.6; cursor: default; }
+  #atc-score-panel .atc-status { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
+  #atc-score-panel .atc-status.atc-error { color: #fca5a5; }
+  #atc-score-panel .atc-status.atc-ok { color: #6ee7b7; }
+</style>
+<script>
+  (function () {
+    const SCORES_API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+    const CALLSIGN_KEY = 'atc_callsign';
+
+    function readCallsign() {
+      try { return JSON.parse(window.localStorage.getItem(CALLSIGN_KEY) || '""'); } catch (e) { return ''; }
+    }
+
+    function writeCallsign(value) {
+      try { window.localStorage.setItem(CALLSIGN_KEY, JSON.stringify(value)); } catch (e) {}
+    }
+
+    function sanitizeCallsign(value) {
+      return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    // Saves the result as soon as the game ends. The player never types or changes the score;
+    // they are only asked for a callsign the first time, if this browser doesn't know one yet.
+    function offer(result) {
+      if (!/^https?:\/\//.test(SCORES_API_URL)) {
+        console.warn('ATCScore: SCORES_API_URL is not set, so this score was not saved.');
+        return;
+      }
+      const score = Math.round(Math.max(0, Math.min(100, Number(result.score) || 0)) * 10) / 10;
+
+      const old = document.getElementById('atc-score-panel');
+      if (old) old.remove();
+
+      const panel = el('div');
+      panel.id = 'atc-score-panel';
+      panel.setAttribute('role', 'status');
+      panel.setAttribute('aria-label', 'Leaderboard save');
+
+      const summary = el('p', 'atc-summary', score + '%');
+      if (result.rawScore) summary.appendChild(el('span', '', String(result.rawScore)));
+      const status = el('p', 'atc-status');
+      status.setAttribute('aria-live', 'polite');
+      const actions = el('div', 'atc-actions');
+      const saveBtn = el('button', 'atc-primary', 'Save');
+      saveBtn.type = 'button';
+      actions.append(saveBtn);
+
+      let input = null;
+      const known = sanitizeCallsign(readCallsign());
+      panel.append(el('p', 'atc-title', 'Leaderboard'), summary);
+      if (known.length < 2) {
+        const label = el('label', '', 'Your Callsign (asked once)');
+        label.htmlFor = 'atc-score-callsign';
+        input = el('input');
+        input.id = 'atc-score-callsign';
+        input.maxLength = 16;
+        input.autocomplete = 'off';
+        input.placeholder = 'e.g. QFA-12';
+        panel.append(label, input, actions);
+      } else {
+        actions.hidden = true;
+        panel.append(actions);
+      }
+      panel.append(status);
+      document.body.appendChild(panel);
+
+      function setStatus(text, tone) {
+        status.textContent = text;
+        status.className = 'atc-status' + (tone ? ' atc-' + tone : '');
+      }
+
+      let saving = false;
+      async function save() {
+        if (saving) return;
+        const callsign = input ? sanitizeCallsign(input.value) : known;
+        if (callsign.length < 2) {
+          setStatus('Callsign must be 2-16 letters, numbers or hyphens.', 'error');
+          if (input) input.focus();
+          return;
+        }
+        writeCallsign(callsign);
+        saving = true;
+        saveBtn.disabled = true;
+        if (input) input.disabled = true;
+        setStatus('Saving for ' + callsign + '...');
+        try {
+          // No Content-Type header: keeps this a "simple" request so Apps Script needs no CORS preflight.
+          const res = await fetch(SCORES_API_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+              callsign: callsign,
+              gameId: result.gameId,
+              score: score,
+              rawScore: result.rawScore || '',
+              duration: result.duration || '',
+              notes: result.notes || '',
+              playerKey: window.atcPlayerKey(),
+              source: 'auto'
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Save failed');
+          actions.hidden = true;
+          setStatus('Saved for ' + callsign + '.', 'ok');
+          setTimeout(() => panel.remove(), 3000);
+        } catch (err) {
+          console.error('ATCScore save failed:', err);
+          setStatus('Could not save: ' + err.message, 'error');
+          saveBtn.textContent = 'Try again';
+          saveBtn.disabled = false;
+          actions.hidden = false;
+          if (input) input.disabled = false;
+        } finally {
+          saving = false;
+        }
+      }
+
+      if (input) {
+        // Keep typing in the callsign box from triggering the game's keyboard shortcuts.
+        ['keydown', 'keyup', 'keypress'].forEach(type => {
+          input.addEventListener(type, (e) => {
+            e.stopPropagation();
+            if (type === 'keydown' && e.key === 'Enter') save();
+          });
+        });
+        input.addEventListener('input', () => { input.value = sanitizeCallsign(input.value); });
+        setTimeout(() => input.focus(), 50);
+      }
+      saveBtn.addEventListener('click', save);
+      if (!input) save();
+    }
+
+    window.ATCScore = { offer: offer };
+  })();
+</script>
+<!-- ==================== END ATC SCORE SYNC ==================== -->
+</body>
+</html>
