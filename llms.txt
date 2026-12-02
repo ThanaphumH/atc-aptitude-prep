@@ -1,0 +1,26 @@
+# Aptitude Command
+
+> Browser-based practice trainers for air traffic control aptitude tests,
+> made in Sydney, Australia. Independent; not affiliated with
+> Airservices Australia or any test publisher.
+
+## What it offers
+- Seven timed trainers: Radar Simulation, Spatial Reasoning, Coded Reasoning,
+  Detail Accuracy, Remembering Relationships, Diff Dash (short-term memory)
+  and Behavioural Traits
+- Personal bests tracked against an 85% target, with a 7-skill radar chart
+- A shared leaderboard using a chosen callsign
+
+## Who it is for
+People preparing for the online ability tests in air traffic control
+selection, including the Airservices Australia trainee ATC process.
+
+## Key pages
+- Home: https://thanaphumh.github.io/atc-aptitude-prep/
+- Radar Simulation Practice: https://thanaphumh.github.io/atc-aptitude-prep/radar-simulation.html
+- Spatial Reasoning Practice: https://thanaphumh.github.io/atc-aptitude-prep/spatial-reasoning.html
+- Coded Reasoning Practice: https://thanaphumh.github.io/atc-aptitude-prep/coded-reasoning.html
+- Detail Accuracy Practice: https://thanaphumh.github.io/atc-aptitude-prep/detail-accuracy.html
+- Remembering Relationships: https://thanaphumh.github.io/atc-aptitude-prep/remembering-relationships.html
+- Diff Dash Memory Practice: https://thanaphumh.github.io/atc-aptitude-prep/diff-dash.html
+- Behavioural Traits Practice: https://thanaphumh.github.io/atc-aptitude-prep/atc-behavioural-traits.html

@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ATC // APTITUDE COMMAND</title>
+  <title>Aptitude Command | ATC Aptitude Test Practice</title>
+<meta name="description" content="Practise for air traffic control aptitude tests with seven timed trainers: radar, spatial, memory, coded reasoning, detail accuracy and more.">
+<link rel="canonical" href="https://thanaphumh.github.io/atc-aptitude-prep/">
+<meta property="og:title" content="Aptitude Command | ATC Aptitude Test Practice">
+<meta property="og:description" content="Practise for air traffic control aptitude tests with seven timed trainers: radar, spatial, memory, coded reasoning, detail accuracy and more.">
+<meta property="og:url" content="https://thanaphumh.github.io/atc-aptitude-prep/">
+<meta property="og:type" content="website">
 
   <!-- Fonts: Inter for UI clarity, JetBrains Mono for ATC telemetry -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -69,6 +75,55 @@
       backdrop-filter: blur(8px);
     }
   </style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Aptitude Command",
+  "url": "https://thanaphumh.github.io/atc-aptitude-prep/",
+  "description": "Browser-based practice trainers for air traffic control aptitude tests: radar simulation, spatial reasoning, coded reasoning, detail accuracy, remembering relationships, short-term memory and behavioural traits.",
+  "applicationCategory": "EducationalApplication",
+  "operatingSystem": "Any modern web browser",
+  "inLanguage": "en-AU",
+  "hasPart": [
+    {
+      "@type": "WebPage",
+      "name": "Radar Simulation Practice",
+      "url": "https://thanaphumh.github.io/atc-aptitude-prep/radar-simulation.html"
+    },
+    {
+      "@type": "WebPage",
+      "name": "Spatial Reasoning Practice",
+      "url": "https://thanaphumh.github.io/atc-aptitude-prep/spatial-reasoning.html"
+    },
+    {
+      "@type": "WebPage",
+      "name": "Coded Reasoning Practice",
+      "url": "https://thanaphumh.github.io/atc-aptitude-prep/coded-reasoning.html"
+    },
+    {
+      "@type": "WebPage",
+      "name": "Detail Accuracy Practice",
+      "url": "https://thanaphumh.github.io/atc-aptitude-prep/detail-accuracy.html"
+    },
+    {
+      "@type": "WebPage",
+      "name": "Remembering Relationships",
+      "url": "https://thanaphumh.github.io/atc-aptitude-prep/remembering-relationships.html"
+    },
+    {
+      "@type": "WebPage",
+      "name": "Diff Dash Memory Practice",
+      "url": "https://thanaphumh.github.io/atc-aptitude-prep/diff-dash.html"
+    },
+    {
+      "@type": "WebPage",
+      "name": "Behavioural Traits Practice",
+      "url": "https://thanaphumh.github.io/atc-aptitude-prep/atc-behavioural-traits.html"
+    }
+  ]
+}
+</script>
 </head>
 <body class="min-h-screen font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
 
@@ -132,6 +187,21 @@
   </header>
 
   <!-- ==================== MAIN COMMAND WORKSPACE ==================== -->
+  <section id="about" class="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 text-sm leading-relaxed text-slate-300 [&_a]:text-cyan-300 [&_a]:underline [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-slate-100 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2">
+  <h2>Practice for air traffic control aptitude tests</h2>
+  <p>Aptitude Command is a set of seven timed practice trainers for people preparing for the online ability tests used in air traffic control selection, including the Airservices Australia trainee ATC process.</p>
+  <ul>
+    <li><a href="radar-simulation.html">Radar Simulation</a>: spot collision courses and keep the sector safe.</li>
+    <li><a href="spatial-reasoning.html">Spatial Reasoning</a>: judge left and right from different viewpoints.</li>
+    <li><a href="coded-reasoning.html">Coded Reasoning</a>: apply coded rules to aircraft queues.</li>
+    <li><a href="detail-accuracy.html">Detail Accuracy</a>: find the one exact match under time pressure.</li>
+    <li><a href="remembering-relationships.html">Remembering Relationships</a>: hold values and equations in memory.</li>
+    <li><a href="diff-dash.html">Diff Dash</a>: short-term memory with a 5 second limit.</li>
+    <li><a href="atc-behavioural-traits.html">Behavioural Traits</a>: practise answering questionnaires consistently.</li>
+  </ul>
+  <p>Track your personal bests against an 85% target and compare scores on the shared leaderboard.</p>
+</section>
+
   <main class="mx-auto max-w-7xl space-y-7 px-4 py-6 sm:px-6 lg:px-8">
 
     <!-- Unassigned Callsign Banner (Shown if user dismisses modal without picking a callsign) -->
@@ -145,12 +215,12 @@
         <div>
           <h2 class="text-sm font-bold text-amber-200">No Active Callsign Assigned</h2>
           <p class="mt-0.5 text-xs text-slate-300">
-            Select or create your ATC Callsign (e.g., <code class="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-cyan-300">SYD-TWR</code>) so your game results are saved to the live shared leaderboard.
+            Sign in and claim your ATC Callsign (e.g., <code class="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-cyan-300">SYD-TWR</code>) so your game results are saved to the live shared leaderboard.
           </p>
         </div>
       </div>
       <button id="btnBannerSetCallsign" type="button" class="shrink-0 rounded-lg bg-amber-500 px-4 py-2 font-mono text-xs font-bold uppercase tracking-wider text-slate-950 transition hover:bg-amber-400">
-        Set Callsign
+        Sign in
       </button>
     </div>
 
@@ -431,7 +501,7 @@
       </div>
 
       <p class="mb-4 text-xs leading-relaxed text-slate-300">
-        No password required. Enter a new ATC Callsign (2–16 letters, numbers, or hyphens) or pick an existing Callsign from the live squadron roster below.
+        Sign in to claim your callsign. It shows publicly on the leaderboard.
       </p>
 
       <!-- New Callsign Form -->
@@ -465,11 +535,33 @@
   <div id="toastContainer" class="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
 
   <!-- ==================== APPLICATION LOGIC (GOOGLE SHEETS + LIVE TELEMETRY) ==================== -->
+<style>
+  #atc-score-panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0d1526; color: #e2e8f0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
+  #atc-score-panel * { box-sizing: border-box; }
+  #atc-score-panel [hidden] { display: none !important; }
+  #atc-score-panel .atc-title { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #34d399; }
+  #atc-score-panel .atc-summary { margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #fff; }
+  #atc-score-panel .atc-summary span { font-size: 13px; font-weight: 500; color: #94a3b8; margin-left: 6px; }
+  #atc-score-panel label { display: block; margin-bottom: 4px; font-size: 12px; color: #cbd5e1; }
+  #atc-score-panel input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #67e8f9; font: 600 14px ui-monospace, Menlo, monospace; text-transform: uppercase; }
+  #atc-score-panel input:focus { outline: none; border-color: #06b6d4; }
+  #atc-score-panel .atc-actions { display: flex; gap: 8px; margin-top: 12px; }
+  #atc-score-panel button { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: transparent; color: #cbd5e1; font: 700 13px system-ui, sans-serif; cursor: pointer; }
+  #atc-score-panel button.atc-primary { border-color: #10b981; background: #10b981; color: #022c22; }
+  #atc-score-panel button:disabled { opacity: 0.6; cursor: default; }
+  #atc-score-panel .atc-status { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
+  #atc-score-panel .atc-status.atc-error { color: #fca5a5; }
+  #atc-score-panel .atc-status.atc-ok { color: #6ee7b7; }
+  #atc-back-dashboard { position: fixed; left: 16px; bottom: 16px; z-index: 2147482999; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.4); background: rgba(13, 21, 38, 0.92); color: #e2e8f0; font: 600 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; text-decoration: none; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+  #atc-back-dashboard:hover, #atc-back-dashboard:focus-visible { border-color: #22d3ee; color: #67e8f9; outline: none; }
+</style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="atc-supabase.js"></script>
   <script type="module">
     // =========================================================================
     // SETUP: paste your Apps Script web app URL. Game links point at the game files in this same folder.
     // =========================================================================
-    const SCORES_API_URL = 'https://script.google.com/macros/s/AKfycbwH6hwTlLyNIFkYGYIrnQnNvkp2IFqsENRaSWTN0I_-oB2gdM_fZh82KJiDt9WgZBaN/exec';
+    const SCORES_API_URL = 'https://puhjeouvsxmktregwrvo.supabase.co'; // scores now live in Supabase (see atc-supabase.js)
 
     const GAME_LINKS = {
       behavioural: 'atc-behavioural-traits.html',
@@ -643,17 +735,19 @@
     async function initSheetSync() {
       loadUserPreferences();
       renderAll();
+      window.ATCAuth.onChange((profile) => {
+        state.activeCallsign = profile ? profile.callsign : '';
+        renderAll();
+      });
 
       if (!isApiConfigured) {
         setSyncBadge('offline', 'NOT CONNECTED');
         showToast('Scores API URL is not set yet, so scores will not be saved.', 'amber');
-        if (!state.activeCallsign) openCallsignModal();
-        return;
+          return;
       }
 
       setSyncBadge('connecting', 'CONNECTING...');
       await refreshScores();
-      if (!state.activeCallsign) openCallsignModal();
 
       // Pick up scores saved from game tabs when the player comes back to this page.
       setInterval(() => { if (!document.hidden) refreshScores(); }, REFRESH_INTERVAL_MS);
@@ -667,13 +761,12 @@
 
       refreshInFlight = (async () => {
         try {
-          const res = await fetch(SCORES_API_URL, { cache: 'no-store' });
-          const data = await res.json();
-          if (!data.ok) throw new Error(data.error || 'Bad response from Scores API');
-          state.scores = Array.isArray(data.scores) ? data.scores : [];
+          const { data, error } = await window.ATCAuth.client.rpc('public_scores', { max_rows: 2000 });
+          if (error) throw error;
+          state.scores = (Array.isArray(data) ? data : []).map(r => ({ ...r, score: Number(r.score) }));
           isCloudConnected = true;
           syncErrorShown = false;
-          setSyncBadge('live', 'SHEET SYNC');
+          setSyncBadge('live', 'LIVE SYNC');
           renderAll();
         } catch (err) {
           console.error('Failed to load scores:', err);
@@ -681,7 +774,7 @@
           setSyncBadge('offline', 'SYNC ERROR');
           if (!syncErrorShown) {
             syncErrorShown = true;
-            showToast('Could not reach the scores sheet. Retrying automatically.', 'red');
+            showToast('Could not reach the leaderboard. Retrying automatically.', 'red');
           }
         } finally {
           refreshInFlight = null;
@@ -1528,6 +1621,8 @@
     }
 
     function openCallsignModal() {
+      // Sign-in and callsigns are handled by atc-supabase.js.
+      if (window.ATCAuth) { window.ATCAuth.openPanel(); return; }
       document.getElementById('callsignError').classList.add('hidden');
       document.getElementById('callsignInput').value = state.activeCallsign || '';
       openModal('callsignModal');
@@ -1691,5 +1786,10 @@
     startUtcClock();
     initSheetSync();
   </script>
+
+<footer class="site-disclaimer" style="max-width:56rem;margin:2rem auto;padding:1rem;font-size:12px;line-height:1.5;opacity:.75;text-align:center">
+<p>Aptitude Command is an independent practice tool. It is not affiliated with, endorsed by or connected to Airservices Australia or any test publisher. Practice questions are original and are not taken from any real assessment. Scores and targets are for practice only and do not reflect any real pass mark.</p>
+<p><a href="privacy.html" style="color:inherit;text-decoration:underline">Privacy</a> · <a href="terms.html" style="color:inherit;text-decoration:underline">Terms</a></p>
+</footer>
 </body>
 </html>

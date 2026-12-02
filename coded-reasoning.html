@@ -21,7 +21,13 @@
 
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Coded Reasoning — Airservices / SureSelect Aptitude Trainer</title>
+  <title>Coded Reasoning Practice | Aptitude Command</title>
+<meta name="description" content="Apply coded aviation rules to aircraft queues under time pressure. Practice mode with step by step feedback, plus a timed 50 question exam mode.">
+<link rel="canonical" href="https://thanaphumh.github.io/atc-aptitude-prep/coded-reasoning.html">
+<meta property="og:title" content="Coded Reasoning Practice | Aptitude Command">
+<meta property="og:description" content="Apply coded aviation rules to aircraft queues under time pressure. Practice mode with step by step feedback, plus a timed 50 question exam mode.">
+<meta property="og:url" content="https://thanaphumh.github.io/atc-aptitude-prep/coded-reasoning.html">
+<meta property="og:type" content="website">
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Inter -->
@@ -162,7 +168,7 @@
               </span>
               <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Coded Reasoning Trainer</h1>
               <p class="text-slate-300 text-sm sm:text-base mt-1.5 max-w-xl">
-                Practice applying coded aviation rules to aircraft queues — modeled after the Airservices Australia / SureSelect assessment.
+                Practice applying coded aviation rules to aircraft queues — in the style of coded reasoning tests used in ATC selection.
               </p>
             </div>
             <!-- Decorative Mini Aircraft Preview -->
@@ -205,7 +211,7 @@
 
           <!-- Exam Progression Summary (Visible in Exam Mode) -->
           <div id="exam-progression-panel" class="hidden rounded-2xl bg-blue-50/60 border border-blue-200 p-4">
-            <div class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-2.5">Official 3-Level Exam Progression (50 Questions)</div>
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-2.5">3-Level Practice Exam (50 Questions)</div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
               <div class="bg-white rounded-xl p-3 border border-blue-100">
                 <div class="font-extrabold text-slate-900">Level 1 · Q1–15</div>
@@ -742,7 +748,7 @@
         return items;
       }
 
-      // Standard official rule: CANCEL cancels only the single immediately preceding order
+      // Game rule: CANCEL cancels only the single immediately preceding order
       const items = stack.map(op => ({ op, cancelled: false, isCancelToken: op === 'CANCEL' }));
       for (let i = 0; i < items.length; i++) {
         if (items[i].op === 'CANCEL' && i > 0) {
@@ -982,7 +988,7 @@
           stacksById[startQueue[randIdx].id] = generateStackForAircraft(1, randIdx, startQueue.length);
         }
 
-        // 3. Execute official rules to get the true answer
+        // 3. Apply the game rules to get the correct answer
         const { finalQueue: correctQueue, steps } = executeRules(startQueue, stacksById);
         const startSig = serializeQueue(startQueue);
         const correctSig = serializeQueue(correctQueue);
@@ -1651,9 +1657,8 @@
       }
     };
   </script>
-<!-- ==================== ATC SCORE SYNC (paste just before </body>) ==================== -->
-<!-- At game over, call (saves automatically): window.ATCScore.offer({ gameId: 'spatial', score: 87.5, rawScore: '28/32', duration: '05:10', notes: 'Full test' }) -->
-<!-- gameId must be one of: behavioural | relationships | radar | accuracy | coded | spatial | diffdash -->
+<!-- ==================== ATC SCORE SYNC (Supabase) ==================== -->
+<!-- At game over, call: window.ATCScore.offer({ gameId, score, rawScore, duration, notes }) -->
 <style>
   #atc-score-panel { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.45); background: #0d1526; color: #e2e8f0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); }
   #atc-score-panel * { box-sizing: border-box; }
@@ -1674,158 +1679,13 @@
   #atc-back-dashboard { position: fixed; left: 16px; bottom: 16px; z-index: 2147482999; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.4); background: rgba(13, 21, 38, 0.92); color: #e2e8f0; font: 600 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; text-decoration: none; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
   #atc-back-dashboard:hover, #atc-back-dashboard:focus-visible { border-color: #22d3ee; color: #67e8f9; outline: none; }
 </style>
-<script>
-  (function () {
-    const SCORES_API_URL = 'https://script.google.com/macros/s/AKfycbwH6hwTlLyNIFkYGYIrnQnNvkp2IFqsENRaSWTN0I_-oB2gdM_fZh82KJiDt9WgZBaN/exec';
-    const CALLSIGN_KEY = 'atc_callsign';
-    const DASHBOARD_URL = 'index.html';
-
-    (function addBackButton() {
-      if (document.getElementById('atc-back-dashboard')) return;
-      const link = document.createElement('a');
-      link.id = 'atc-back-dashboard';
-      link.href = DASHBOARD_URL;
-      link.textContent = '\u2190 Back to Dashboard';
-      // Empty space at the end of the page so the last content can scroll clear of the fixed button.
-      const spacer = document.createElement('div');
-      spacer.setAttribute('aria-hidden', 'true');
-      spacer.style.height = '72px';
-      document.body.append(spacer, link);
-    })();
-
-    function readCallsign() {
-      try { return JSON.parse(window.localStorage.getItem(CALLSIGN_KEY) || '""'); } catch (e) { return ''; }
-    }
-
-    function writeCallsign(value) {
-      try { window.localStorage.setItem(CALLSIGN_KEY, JSON.stringify(value)); } catch (e) {}
-    }
-
-    function sanitizeCallsign(value) {
-      return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
-    }
-
-    function el(tag, className, text) {
-      const node = document.createElement(tag);
-      if (className) node.className = className;
-      if (text) node.textContent = text;
-      return node;
-    }
-
-    // Saves the result as soon as the game ends. The player never types or changes the score;
-    // they are only asked for a callsign the first time, if this browser doesn't know one yet.
-    function offer(result) {
-      if (!/^https?:\/\//.test(SCORES_API_URL)) {
-        console.warn('ATCScore: SCORES_API_URL is not set, so this score was not saved.');
-        return;
-      }
-      const score = Math.round(Math.max(0, Math.min(100, Number(result.score) || 0)) * 10) / 10;
-
-      const old = document.getElementById('atc-score-panel');
-      if (old) old.remove();
-
-      const panel = el('div');
-      panel.id = 'atc-score-panel';
-      panel.setAttribute('role', 'status');
-      panel.setAttribute('aria-label', 'Leaderboard save');
-
-      const summary = el('p', 'atc-summary', score + '%');
-      if (result.rawScore) summary.appendChild(el('span', '', String(result.rawScore)));
-      const status = el('p', 'atc-status');
-      status.setAttribute('aria-live', 'polite');
-      const actions = el('div', 'atc-actions');
-      const saveBtn = el('button', 'atc-primary', 'Save');
-      saveBtn.type = 'button';
-      actions.append(saveBtn);
-
-      let input = null;
-      const known = sanitizeCallsign(readCallsign());
-      panel.append(el('p', 'atc-title', 'Leaderboard'), summary);
-      if (known.length < 2) {
-        const label = el('label', '', 'Your Callsign (asked once)');
-        label.htmlFor = 'atc-score-callsign';
-        input = el('input');
-        input.id = 'atc-score-callsign';
-        input.maxLength = 16;
-        input.autocomplete = 'off';
-        input.placeholder = 'e.g. QFA-12';
-        panel.append(label, input, actions);
-      } else {
-        actions.hidden = true;
-        panel.append(actions);
-      }
-      panel.append(status);
-      document.body.appendChild(panel);
-
-      function setStatus(text, tone) {
-        status.textContent = text;
-        status.className = 'atc-status' + (tone ? ' atc-' + tone : '');
-      }
-
-      let saving = false;
-      async function save() {
-        if (saving) return;
-        const callsign = input ? sanitizeCallsign(input.value) : known;
-        if (callsign.length < 2) {
-          setStatus('Callsign must be 2-16 letters, numbers or hyphens.', 'error');
-          if (input) input.focus();
-          return;
-        }
-        writeCallsign(callsign);
-        saving = true;
-        saveBtn.disabled = true;
-        if (input) input.disabled = true;
-        setStatus('Saving for ' + callsign + '...');
-        try {
-          // No Content-Type header: keeps this a "simple" request so Apps Script needs no CORS preflight.
-          const res = await fetch(SCORES_API_URL, {
-            method: 'POST',
-            body: JSON.stringify({
-              callsign: callsign,
-              gameId: result.gameId,
-              score: score,
-              rawScore: result.rawScore || '',
-              duration: result.duration || '',
-              notes: result.notes || '',
-              playerKey: window.atcPlayerKey(),
-              source: 'auto'
-            })
-          });
-          const data = await res.json();
-          if (!data.ok) throw new Error(data.error || 'Save failed');
-          actions.hidden = true;
-          setStatus('Saved for ' + callsign + '.', 'ok');
-          setTimeout(() => panel.remove(), 3000);
-        } catch (err) {
-          console.error('ATCScore save failed:', err);
-          setStatus('Could not save: ' + err.message, 'error');
-          saveBtn.textContent = 'Try again';
-          saveBtn.disabled = false;
-          actions.hidden = false;
-          if (input) input.disabled = false;
-        } finally {
-          saving = false;
-        }
-      }
-
-      if (input) {
-        // Keep typing in the callsign box from triggering the game's keyboard shortcuts.
-        ['keydown', 'keyup', 'keypress'].forEach(type => {
-          input.addEventListener(type, (e) => {
-            e.stopPropagation();
-            if (type === 'keydown' && e.key === 'Enter') save();
-          });
-        });
-        input.addEventListener('input', () => { input.value = sanitizeCallsign(input.value); });
-        setTimeout(() => input.focus(), 50);
-      }
-      saveBtn.addEventListener('click', save);
-      if (!input) save();
-    }
-
-    window.ATCScore = { offer: offer };
-  })();
-</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="atc-supabase.js"></script>
 <!-- ==================== END ATC SCORE SYNC ==================== -->
+
+<footer class="site-disclaimer" style="max-width:56rem;margin:2rem auto;padding:1rem;font-size:12px;line-height:1.5;opacity:.75;text-align:center">
+<p>Aptitude Command is an independent practice tool. It is not affiliated with, endorsed by or connected to Airservices Australia or any test publisher. Practice questions are original and are not taken from any real assessment. Scores and targets are for practice only and do not reflect any real pass mark.</p>
+<p><a href="privacy.html" style="color:inherit;text-decoration:underline">Privacy</a> · <a href="terms.html" style="color:inherit;text-decoration:underline">Terms</a></p>
+</footer>
 </body>
 </html>
